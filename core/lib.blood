@@ -55,6 +55,45 @@ pub enum MdBlock {
 }
 
 @derive(Eq, Show)
+pub enum InlineSpan {
+    Plain(str)
+    Bold(str)
+    Italic(str)
+    Code(str)
+    WikiLink(str)
+}
+
+@derive(Copy, Eq, Show)
+pub enum SlashKind {
+    H1
+    H2
+    H3
+    Todo
+    Bullet
+    Quote
+    CodeBlock
+    Divider
+    PasteImage
+    WikiLink
+}
+
+@derive(Eq, Show)
+pub struct SlashCommand {
+    pub kind: SlashKind
+    pub trigger: str
+    pub title: str
+    pub subtitle: str
+    pub icon: str
+}
+
+@derive(Eq, Show)
+pub struct SlashMatch {
+    pub query: str
+    pub start_byte: u64
+    pub end_byte: u64
+}
+
+@derive(Eq, Show)
 pub enum FileUndoOp {
     Moved { from: str, to: str }
     Trashed { original: str, trashed_at: str }
@@ -742,3 +781,195 @@ pub fn seed_sample_notes(root: str) needs { std.sys.Fs } fails { std.sys.IoError
     let arch = "# Architecture\n\nQuietBlood splits pure folder/markdown logic (`qb_core`) from the GPU UI (`qb_app`) and companion CLI (`qb_cli`).\n\n![Workspace diagram](./.assets/diagram.png)\n\n- Tests swap `std.sys.Fs` with `std.sys.MemFs` at compile time.\n- Moving a note keeps `.assets/` images resolvable.\n"
     save_note(std.path.join(root, "Projects/Architecture.md"), arch)?
 }
+
+pub fn all_slash_commands() -> Vec<SlashCommand> {
+    [
+        SlashCommand { kind: .H1, trigger: "h1", title: "Heading 1", subtitle: "Large section heading", icon: "textformat.size.larger" },
+        SlashCommand { kind: .H2, trigger: "h2", title: "Heading 2", subtitle: "Medium section heading", icon: "textformat.size" },
+        SlashCommand { kind: .H3, trigger: "h3", title: "Heading 3", subtitle: "Small subsection heading", icon: "textformat.size.smaller" },
+        SlashCommand { kind: .Todo, trigger: "todo", title: "To-do List", subtitle: "Interactive checkbox item", icon: "checkmark.square" },
+        SlashCommand { kind: .Bullet, trigger: "bullet", title: "Bullet List", subtitle: "Simple bulleted item", icon: "list.bullet" },
+        SlashCommand { kind: .Quote, trigger: "quote", title: "Quote", subtitle: "Highlighted callout quote", icon: "text.quote" },
+        SlashCommand { kind: .CodeBlock, trigger: "code", title: "Code Block", subtitle: "Fenced monospace snippet", icon: "chevron.left.forwardslash.chevron.right" },
+        SlashCommand { kind: .Divider, trigger: "divider", title: "Divider", subtitle: "Horizontal visual separator", icon: "minus" },
+        SlashCommand { kind: .PasteImage, trigger: "image", title: "Paste Image", subtitle: "Save clipboard PNG into .assets/", icon: "photo" },
+        SlashCommand { kind: .WikiLink, trigger: "link", title: "Note Link", subtitle: "Insert [[wikilink]] reference", icon: "link" },
+    ]
+}
+
+pub fn filter_slash_commands(query: str) -> Vec<SlashCommand> {
+    let q = std.text.ascii_lower_str(query.trim())
+    let all = all_slash_commands()
+    if q.is_empty() {
+        return all
+    }
+    let out: Vec<SlashCommand> = []
+    for cmd in move all {
+        if cmd.trigger.contains(q) || std.text.ascii_lower_str(cmd.title).contains(q) {
+            out.push(move cmd)
+        }
+    }
+    out
+}
+
+/// Detect an active `/command` token immediately before `cursor_byte` (or at end of text).
+/// Triggers only when `/` is at start of line or preceded by a space/tab, and query has no spaces.
+pub fn detect_slash_at(src: str, cursor_byte: u64) -> Option<SlashMatch> {
+    let end = if cursor_byte > src.len() { src.len() } else { cursor_byte }
+    let safe_end = src.floor_char_boundary(end)
+    if safe_end == 0 { return .None }
+
+    // Walk backward to the start of the current token/line
+    let i = safe_end
+    let slash_pos: Option<u64> = .None
+    loop {
+        if i == 0 { break }
+        let b = src.byte(i - 1)
+        if b == 10u8 || b == 13u8 || b == 32u8 || b == 9u8 {
+            break
+        }
+        if b == 47u8 { // '/'
+            let ok_before = i - 1 == 0 || src.byte(i - 2) == 10u8 || src.byte(i - 2) == 13u8 || src.byte(i - 2) == 32u8 || src.byte(i - 2) == 9u8
+            if ok_before {
+                slash_pos = .Some(i - 1)
+            }
+            break
+        }
+        i = i - 1
+    }
+
+    if slash_pos is .Some(pos) {
+        let query = src[pos + 1..safe_end].clone()
+        if query.len() <= 20 {
+            return .Some(SlashMatch { query, start_byte: pos, end_byte: safe_end })
+        }
+    }
+    .None
+}
+
+pub fn slash_insertion_text(kind: SlashKind) -> str {
+    match kind {
+        .H1 => "# ",
+        .H2 => "## ",
+        .H3 => "### ",
+        .Todo => "- [ ] ",
+        .Bullet => "- ",
+        .Quote => "> ",
+        .CodeBlock => "```\n\n```",
+        .Divider => "---\n",
+        .PasteImage => "",
+        .WikiLink => "[[]]",
+    }
+}
+
+pub fn apply_slash_replacement(src: str, m: SlashMatch, replacement: str) -> str {
+    let before = if m.start_byte <= src.len() { src[0..m.start_byte].clone() } else { src.clone() }
+    let after = if m.end_byte <= src.len() { src[m.end_byte..src.len()].clone() } else { "" }
+    let out = before
+    out.push(replacement)
+    out.push(after)
+    out
+}
+
+/// Parse inline Markdown spans (`**bold**`, `*italic*`, `` `code` ``, `[[wikilink]]`) for rich Note View.
+pub fn parse_inline_spans(line: str) -> Vec<InlineSpan> {
+    let spans: Vec<InlineSpan> = []
+    let pos: u64 = 0
+    let plain = ""
+
+    loop {
+        if pos >= line.len() { break }
+
+        // Bold: **text**
+        if pos + 1 < line.len() && line.byte(pos) == 42u8 && line.byte(pos + 1) == 42u8 {
+            let end_opt: Option<u64> = try { Option.Some(line.find_from("**", pos + 2)?) } catch { std.NotFound => Option.None }
+            if end_opt is .Some(end_idx) && end_idx > pos + 2 {
+                if !plain.is_empty() { spans.push(InlineSpan.Plain(plain.clone())); plain = "" }
+                spans.push(InlineSpan.Bold(line[pos + 2..end_idx].clone()))
+                pos = end_idx + 2
+                continue
+            }
+        }
+
+        // Inline code: `code`
+        if line.byte(pos) == 96u8 {
+            let end_opt: Option<u64> = try { Option.Some(line.find_from("`", pos + 1)?) } catch { std.NotFound => Option.None }
+            if end_opt is .Some(end_idx) && end_idx > pos + 1 {
+                if !plain.is_empty() { spans.push(InlineSpan.Plain(plain.clone())); plain = "" }
+                spans.push(InlineSpan.Code(line[pos + 1..end_idx].clone()))
+                pos = end_idx + 1
+                continue
+            }
+        }
+
+        // Wikilink: [[Target]]
+        if pos + 1 < line.len() && line.byte(pos) == 91u8 && line.byte(pos + 1) == 91u8 {
+            let end_opt: Option<u64> = try { Option.Some(line.find_from("]]", pos + 2)?) } catch { std.NotFound => Option.None }
+            if end_opt is .Some(end_idx) && end_idx > pos + 2 {
+                if !plain.is_empty() { spans.push(InlineSpan.Plain(plain.clone())); plain = "" }
+                spans.push(InlineSpan.WikiLink(line[pos + 2..end_idx].clone()))
+                pos = end_idx + 2
+                continue
+            }
+        }
+
+        // Italic: *text* (not **)
+        if line.byte(pos) == 42u8 && (pos + 1 >= line.len() || line.byte(pos + 1) != 42u8) {
+            let end_opt: Option<u64> = try { Option.Some(line.find_from("*", pos + 1)?) } catch { std.NotFound => Option.None }
+            if end_opt is .Some(end_idx) && end_idx > pos + 1 {
+                if !plain.is_empty() { spans.push(InlineSpan.Plain(plain.clone())); plain = "" }
+                spans.push(InlineSpan.Italic(line[pos + 1..end_idx].clone()))
+                pos = end_idx + 1
+                continue
+            }
+        }
+
+        // Advance one UTF-8 character safely
+        let dec = std.text.decode_char(line, pos)
+        let step = if dec.len > 0 { dec.len } else { 1 }
+        plain.push(line[pos..pos + step].clone())
+        pos = pos + step
+    }
+
+    if !plain.is_empty() {
+        spans.push(InlineSpan.Plain(plain))
+    }
+    spans
+}
+
+priv fn fingerprint_dir_inner(dir: str, mut acc: u64) needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(dir) ?? []
+    for entry in entries {
+        if entry.name.starts_with(".") || entry.hidden {
+            continue
+        }
+        let full = std.path.join(dir, entry.name)
+        match entry.kind {
+            std.sys.FileKind.Dir => {
+                acc = acc ^ (full.len() * 131u64 + 7u64)
+                fingerprint_dir_inner(full, mut acc)
+            }
+            std.sys.FileKind.File => {
+                if is_markdown_name(entry.name) {
+                    let st_opt: Option<std.sys.Stat> = try { Option.Some(std.sys.Fs.stat(full)?) } catch { std.sys.IoError { .. } => Option.None }
+                    if st_opt is .Some(st) {
+                        acc = acc ^ (st.len * 31u64) ^ (st.modified.ns.to_u64() * 17u64) ^ (full.len() * 7u64)
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Fast, allocation-light fingerprint across all attached roots to detect external changes from Finder/Git/AI.
+pub fn compute_roots_fingerprint(roots: [str]) -> u64 needs { std.sys.Fs } {
+    let acc: u64 = 0x9E3779B97F4A7C15u64
+    for root in roots {
+        if std.sys.Fs.exists(root) ?? false {
+            fingerprint_dir_inner(root, mut acc)
+        }
+    }
+    acc
+}
+

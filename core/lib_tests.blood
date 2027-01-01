@@ -146,3 +146,42 @@ test "pasted png writes into .assets and resolves wikilinks" {
         assert resolve_wikilink(trees.view_of(), "Welcome to QuietBlood") == .Some("/demo/Welcome.md")
     }
 }
+
+test "slash command detects /query, ignores urls, filters and replaces cleanly" {
+    let m1 = detect_slash_at("# Title\n/to", 11)
+    assert m1 is .Some(_)
+    if m1 is .Some(sm) {
+        assert sm.query == "to"
+        let filtered = filter_slash_commands(sm.query)
+        assert filtered.len() == 1
+        assert filtered[0].kind == .Todo
+        let applied = apply_slash_replacement("# Title\n/to", sm, slash_insertion_text(.Todo))
+        assert applied == "# Title\n- [ ] "
+    }
+
+    // URL slash should NOT trigger slash menu
+    let url_m = detect_slash_at("https://example.com/path", 24)
+    assert url_m is .None
+}
+
+test "inline span parser extracts bold, italic, code, and wikilinks" {
+    let spans = parse_inline_spans("Use **Blood** with `pkg/ui` and *fast* [[Roadmap]]")
+    assert spans.len() == 8
+    assert spans[0] == InlineSpan.Plain("Use ")
+    assert spans[1] == InlineSpan.Bold("Blood")
+    assert spans[3] == InlineSpan.Code("pkg/ui")
+    assert spans[5] == InlineSpan.Italic("fast")
+    assert spans[7] == InlineSpan.WikiLink("Roadmap")
+}
+
+test "roots fingerprint changes when external file is created or edited" {
+    provide { std.sys.MemFs } {
+        save_note("/vault/A.md", "# A\nhello")?
+        let roots: Vec<str> = ["/vault"]
+        let fp1 = compute_roots_fingerprint(roots.view_of())
+        save_note("/vault/A.md", "# A\nhello world updated")?
+        let fp2 = compute_roots_fingerprint(roots.view_of())
+        assert fp1 != fp2
+    }
+}
+
