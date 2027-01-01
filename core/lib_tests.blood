@@ -233,3 +233,26 @@ test "roots fingerprint handles real OS nanosecond timestamps without overflow" 
 
 
 
+
+test "parse_note_doc and serialize_note_doc preserve frontmatter, title, and blocks" {
+    let raw = "---\ndate: Jan 2\nsticker: 🌻\n---\n# Morning Journal\n\nWarm light on the desk #Yellow.\n\n## Tasks\n\n- [ ] Brew coffee\n- [x] Sketch UI\n\n> Keep it calm.\n\n---\n"
+    let doc = parse_note_doc(raw, "Morning.md")
+    assert doc.meta.date == "Jan 2"
+    assert doc.meta.sticker == "🌻"
+    assert doc.title == "Morning Journal"
+    assert doc.blocks.len() == 6
+    assert doc.blocks[0].kind == .Paragraph
+    assert doc.blocks[1].kind == .Heading2
+    assert doc.blocks[2].kind == .Todo && !doc.blocks[2].checked
+    assert doc.blocks[3].kind == .Todo && doc.blocks[3].checked
+    assert doc.blocks[4].kind == .Quote
+    assert doc.blocks[5].kind == .Divider
+
+    let out = serialize_note_doc(doc)
+    assert out.contains("date: Jan 2")
+    assert out.contains("sticker: 🌻")
+    assert out.contains("# Morning Journal")
+    assert out.contains("- [ ] Brew coffee")
+    assert out.contains("- [x] Sketch UI")
+    assert out.contains("> Keep it calm.")
+}

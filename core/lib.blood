@@ -1266,4 +1266,192 @@ pub fn compute_roots_fingerprint(roots: [str]) -> u64 needs { std.sys.Fs } {
     acc
 }
 
+@derive(Copy, Eq, Show)
+pub enum BlockType {
+    Paragraph
+    Heading2
+    Heading3
+    Todo
+    Bullet
+    Quote
+    Code
+    Image
+    Divider
+}
+
+@derive(Eq, Show)
+pub struct EditableBlock {
+    pub kind: BlockType
+    pub text: str
+    pub checked: bool = false
+    pub extra: str = ""
+}
+
+@derive(Eq, Show)
+pub struct NoteDocument {
+    pub meta: NoteMeta
+    pub title: str
+    pub blocks: Vec<EditableBlock>
+}
+
+/// Parse a `.md` file into a clean block-based `NoteDocument` (title + editable blocks, hiding YAML frontmatter).
+pub fn parse_note_doc(src: str, file_name: str) -> NoteDocument {
+    let (meta, body) = parse_frontmatter(src)
+    let title = ""
+    let blocks: Vec<EditableBlock> = []
+    let in_code = false
+    let code_lang = ""
+    let code_buf = ""
+
+    for raw_line in body.lines() {
+        let trimmed = raw_line.trim()
+        if in_code {
+            if trimmed.starts_with("```") {
+                blocks.push(EditableBlock { kind: .Code, text: code_buf.clone(), extra: code_lang.clone() })
+                in_code = false
+                code_lang = ""
+                code_buf = ""
+            } else {
+                if !code_buf.is_empty() { code_buf.push("\n") }
+                code_buf.push(raw_line)
+            }
+            continue
+        }
+
+        if trimmed.starts_with("```") {
+            in_code = true
+            code_lang = if trimmed.len() > 3 { trimmed[3..trimmed.len()].trim() } else { "" }
+            code_buf = ""
+            continue
+        }
+
+        if trimmed.is_empty() {
+            continue
+        }
+
+        if title.is_empty() && trimmed.starts_with("# ") && trimmed.len() > 2 {
+            title = trimmed[2..trimmed.len()].trim()
+            continue
+        }
+
+        if trimmed == "---" || trimmed == "***" || trimmed == "___" {
+            blocks.push(EditableBlock { kind: .Divider, text: "" })
+            continue
+        }
+
+        if trimmed.starts_with("### ") && trimmed.len() > 4 {
+            blocks.push(EditableBlock { kind: .Heading3, text: trimmed[4..trimmed.len()].trim() })
+            continue
+        }
+        if trimmed.starts_with("## ") && trimmed.len() > 3 {
+            blocks.push(EditableBlock { kind: .Heading2, text: trimmed[3..trimmed.len()].trim() })
+            continue
+        }
+        if trimmed.starts_with("# ") && trimmed.len() > 2 {
+            blocks.push(EditableBlock { kind: .Heading2, text: trimmed[2..trimmed.len()].trim() })
+            continue
+        }
+        if trimmed.starts_with("> ") && trimmed.len() > 2 {
+            blocks.push(EditableBlock { kind: .Quote, text: trimmed[2..trimmed.len()].trim() })
+            continue
+        }
+        if trimmed.starts_with("- [ ] ") && trimmed.len() > 6 {
+            blocks.push(EditableBlock { kind: .Todo, text: trimmed[6..trimmed.len()].trim(), checked: false })
+            continue
+        }
+        if (trimmed.starts_with("- [x] ") || trimmed.starts_with("- [X] ")) && trimmed.len() > 6 {
+            blocks.push(EditableBlock { kind: .Todo, text: trimmed[6..trimmed.len()].trim(), checked: true })
+            continue
+        }
+        if (trimmed.starts_with("- ") || trimmed.starts_with("* ")) && trimmed.len() > 2 {
+            blocks.push(EditableBlock { kind: .Bullet, text: trimmed[2..trimmed.len()].trim() })
+            continue
+        }
+        if trimmed.starts_with("![") && trimmed.ends_with(")") {
+            let mid_opt: Option<u64> = try { Option.Some(trimmed.find("](")?) } catch { std.NotFound => Option.None }
+            if mid_opt is .Some(mid) && mid + 2 < trimmed.len() - 1 {
+                let alt = trimmed[2..mid].clone()
+                let src_path = trimmed[mid + 2..trimmed.len() - 1].trim()
+                blocks.push(EditableBlock { kind: .Image, text: alt, extra: src_path })
+                continue
+            }
+        }
+
+        blocks.push(EditableBlock { kind: .Paragraph, text: trimmed })
+    }
+
+    if in_code {
+        blocks.push(EditableBlock { kind: .Code, text: code_buf, extra: code_lang })
+    }
+
+    if title.is_empty() {
+        title = strip_md_ext(file_name)
+    }
+
+    if blocks.is_empty() {
+        blocks.push(EditableBlock { kind: .Paragraph, text: "" })
+    }
+
+    NoteDocument { meta, title, blocks }
+}
+
+/// Serialize a `NoteDocument` back into clean, human-readable standard `.md` with optional YAML frontmatter.
+pub fn serialize_note_doc(doc: NoteDocument) -> str {
+    let out = ""
+    let has_meta = !doc.meta.date.is_empty() || !doc.meta.sticker.is_empty() || !doc.meta.tags.is_empty()
+    if has_meta {
+        out.push("---\n")
+        if !doc.meta.date.is_empty() {
+            out.push("date: ${doc.meta.date}\n")
+        }
+        if !doc.meta.sticker.is_empty() {
+            out.push("sticker: ${doc.meta.sticker}\n")
+        }
+        if !doc.meta.tags.is_empty() {
+            out.push("tags: [${std.text.join(doc.meta.tags, ", ")}]\n")
+        }
+        out.push("---\n")
+    }
+
+    let clean_title = if doc.title.trim().is_empty() { "Untitled" } else { doc.title.trim() }
+    out.push("# $clean_title\n")
+
+    for blk in doc.blocks {
+        match blk.kind {
+            .Paragraph => {
+                if !blk.text.trim().is_empty() {
+                    out.push("\n${blk.text}\n")
+                }
+            }
+            .Heading2 => {
+                out.push("\n## ${blk.text}\n")
+            }
+            .Heading3 => {
+                out.push("\n### ${blk.text}\n")
+            }
+            .Todo => {
+                let mark = if blk.checked { "x" } else { " " }
+                out.push("- [$mark] ${blk.text}\n")
+            }
+            .Bullet => {
+                out.push("- ${blk.text}\n")
+            }
+            .Quote => {
+                out.push("\n> ${blk.text}\n")
+            }
+            .Code => {
+                out.push("\n```${blk.extra}\n${blk.text}\n```\n")
+            }
+            .Image => {
+                out.push("\n![${blk.text}](${blk.extra})\n")
+            }
+            .Divider => {
+                out.push("\n---\n")
+            }
+        }
+    }
+    out
+}
+
+
 
