@@ -4,6 +4,13 @@ namespace qb_app
 pub enum ActiveSurface {
     FolderPage
     NoteView
+    Overview
+}
+
+@derive(Copy, Eq, Show)
+pub enum OverviewTab {
+    Pages
+    Threads
 }
 
 @derive(Copy, Eq, Show)
@@ -17,6 +24,51 @@ pub enum InlineFormat {
     Bold
     Italic
     Todo
+    ThreadTag
+}
+
+@derive(Copy, Eq, Show)
+pub enum NotebookTheme {
+    Terracotta
+    Paper
+    Sage
+    Midnight
+}
+
+pub fn theme_to_id(t: NotebookTheme) -> str {
+    match t {
+        .Terracotta => "terracotta",
+        .Paper => "paper",
+        .Sage => "sage",
+        .Midnight => "midnight",
+    }
+}
+
+pub fn theme_from_id(id: str, fallback_dark: bool) -> NotebookTheme {
+    let lower = std.text.ascii_lower_str(id.trim())
+    if lower == "terracotta" { return .Terracotta }
+    if lower == "sage" { return .Sage }
+    if lower == "midnight" { return .Midnight }
+    if lower == "paper" { return .Paper }
+    if fallback_dark { .Midnight } else { .Terracotta }
+}
+
+pub fn next_theme(t: NotebookTheme) -> NotebookTheme {
+    match t {
+        .Terracotta => .Paper,
+        .Paper => .Sage,
+        .Sage => .Midnight,
+        .Midnight => .Terracotta,
+    }
+}
+
+pub fn theme_label(t: NotebookTheme) -> str {
+    match t {
+        .Terracotta => "Terracotta",
+        .Paper => "Paper",
+        .Sage => "Sage",
+        .Midnight => "Midnight",
+    }
 }
 
 @derive(Eq)
@@ -29,6 +81,10 @@ pub struct CachedImage {
 
 @derive(Copy, Eq)
 pub struct Palette {
+    pub is_dark: bool
+    pub desk_bg: ui.Color
+    pub desk_ink: ui.Color
+    pub desk_muted: ui.Color
     pub sidebar_bg: ui.Color
     pub surface_bg: ui.Color
     pub card_bg: ui.Color
@@ -41,14 +97,63 @@ pub struct Palette {
     pub muted: ui.Color
     pub accent: ui.Color
     pub accent_soft: ui.Color
+    pub thread_line: ui.Color
     pub danger: ui.Color
     pub overlay_scrim: ui.Color
     pub modal_bg: ui.Color
 }
 
-pub fn palette(dark: bool) -> Palette {
-    if dark {
-        Palette {
+pub fn palette(theme: NotebookTheme) -> Palette {
+    match theme {
+        .Terracotta => Palette {
+            is_dark: false,
+            desk_bg: ui.Color.from_rgb(0xE25B3Au32, 1.0),
+            desk_ink: ui.Color.from_rgb(0x2B140Du32, 1.0),
+            desk_muted: ui.Color.from_rgb(0x5E2819u32, 1.0),
+            sidebar_bg: ui.Color.from_rgb(0xF6EFE7u32, 1.0),
+            surface_bg: ui.Color.from_rgb(0xFDFBF7u32, 1.0),
+            card_bg: ui.Color.from_rgb(0xFFFDF9u32, 1.0),
+            hover_bg: ui.Color.from_rgb(0xECE2D7u32, 1.0),
+            active_bg: ui.Color.from_rgb(0xFBE4DCu32, 1.0),
+            code_bg: ui.Color.from_rgb(0xF4ECE3u32, 1.0),
+            border: ui.Color.from_rgb(0xE5D8CAu32, 1.0),
+            subtle_border: ui.Color.from_rgb(0xEFE5DAu32, 1.0),
+            text: ui.Color.from_rgb(0x241B17u32, 1.0),
+            muted: ui.Color.from_rgb(0x75665Eu32, 1.0),
+            accent: ui.Color.from_rgb(0xD44B2Cu32, 1.0),
+            accent_soft: ui.Color.from_rgb(0xFDEEE9u32, 1.0),
+            thread_line: ui.Color.from_rgb(0x471B10u32, 0.52),
+            danger: ui.Color.from_rgb(0xC81E1Eu32, 1.0),
+            overlay_scrim: ui.Color.from_rgb(0x1F120Eu32, 0.28),
+            modal_bg: ui.Color.from_rgb(0xFFFDF9u32, 0.97),
+        },
+        .Sage => Palette {
+            is_dark: false,
+            desk_bg: ui.Color.from_rgb(0x5E7B67u32, 1.0),
+            desk_ink: ui.Color.from_rgb(0x17241Bu32, 1.0),
+            desk_muted: ui.Color.from_rgb(0x2E4335u32, 1.0),
+            sidebar_bg: ui.Color.from_rgb(0xEFF3EEu32, 1.0),
+            surface_bg: ui.Color.from_rgb(0xFCFDFBu32, 1.0),
+            card_bg: ui.Color.from_rgb(0xFFFFFFu32, 1.0),
+            hover_bg: ui.Color.from_rgb(0xE2EAE1u32, 1.0),
+            active_bg: ui.Color.from_rgb(0xDCECE1u32, 1.0),
+            code_bg: ui.Color.from_rgb(0xF1F4F0u32, 1.0),
+            border: ui.Color.from_rgb(0xD9E3D8u32, 1.0),
+            subtle_border: ui.Color.from_rgb(0xE7EEE6u32, 1.0),
+            text: ui.Color.from_rgb(0x1A241Du32, 1.0),
+            muted: ui.Color.from_rgb(0x617066u32, 1.0),
+            accent: ui.Color.from_rgb(0x2F6F4Eu32, 1.0),
+            accent_soft: ui.Color.from_rgb(0xE6F3ECu32, 1.0),
+            thread_line: ui.Color.from_rgb(0x182B1Fu32, 0.50),
+            danger: ui.Color.from_rgb(0xDC2626u32, 1.0),
+            overlay_scrim: ui.Color.from_rgb(0x142018u32, 0.25),
+            modal_bg: ui.Color.from_rgb(0xFFFFFFu32, 0.97),
+        },
+        .Midnight => Palette {
+            is_dark: true,
+            desk_bg: ui.Color.from_rgb(0x131316u32, 1.0),
+            desk_ink: ui.Color.from_rgb(0xECECEEu32, 1.0),
+            desk_muted: ui.Color.from_rgb(0x9898A0u32, 1.0),
             sidebar_bg: ui.Color.from_rgb(0x161618u32, 1.0),
             surface_bg: ui.Color.from_rgb(0x1E1E21u32, 1.0),
             card_bg: ui.Color.from_rgb(0x252529u32, 1.0),
@@ -61,12 +166,16 @@ pub fn palette(dark: bool) -> Palette {
             muted: ui.Color.from_rgb(0x9898A0u32, 1.0),
             accent: ui.Color.from_rgb(0x60A5FAu32, 1.0),
             accent_soft: ui.Color.from_rgb(0x1D283Au32, 1.0),
+            thread_line: ui.Color.from_rgb(0x93C5FDu32, 0.45),
             danger: ui.Color.from_rgb(0xF87171u32, 1.0),
             overlay_scrim: ui.Color.from_rgb(0x000000u32, 0.48),
             modal_bg: ui.Color.from_rgb(0x222226u32, 0.96),
-        }
-    } else {
-        Palette {
+        },
+        .Paper => Palette {
+            is_dark: false,
+            desk_bg: ui.Color.from_rgb(0xEFECE6u32, 1.0),
+            desk_ink: ui.Color.from_rgb(0x1D1D1Fu32, 1.0),
+            desk_muted: ui.Color.from_rgb(0x6E6E73u32, 1.0),
             sidebar_bg: ui.Color.from_rgb(0xF5F4F0u32, 1.0),
             surface_bg: ui.Color.from_rgb(0xFFFFFFu32, 1.0),
             card_bg: ui.Color.from_rgb(0xFAF9F6u32, 1.0),
@@ -79,10 +188,11 @@ pub fn palette(dark: bool) -> Palette {
             muted: ui.Color.from_rgb(0x6E6E73u32, 1.0),
             accent: ui.Color.from_rgb(0x2563EBu32, 1.0),
             accent_soft: ui.Color.from_rgb(0xEFF6FFu32, 1.0),
+            thread_line: ui.Color.from_rgb(0x2563EBu32, 0.42),
             danger: ui.Color.from_rgb(0xDC2626u32, 1.0),
             overlay_scrim: ui.Color.from_rgb(0x1D1D1Fu32, 0.22),
             modal_bg: ui.Color.from_rgb(0xFFFFFFu32, 0.97),
-        }
+        },
     }
 }
 
@@ -96,9 +206,16 @@ pub enum Msg {
     ToggleSidebar
     ToggleThreeColumn
     ToggleOutline
-    ToggleTheme
+    TogglePeekMargin
+    CycleTheme
+    SetTheme(NotebookTheme)
     ToggleSort
     ToggleMarkdownMode
+    OpenOverview
+    OpenThreadOverview(str)
+    SetOverviewTab(OverviewTab)
+    ToggleOverviewScope
+    FocusOverviewThread(str)
     SetFolderView(FolderViewMode)
     OpenPalette
     CloseOverlays
@@ -118,6 +235,9 @@ pub enum Msg {
     TogglePinActive
     ToggleCheckbox(u64)
     OpenWikilink(str)
+    SelectPeekThread(str)
+    ToggleStickerPicker
+    ApplySticker(str)
     ToggleSlashMenu
     ApplySlash(qb_core.SlashKind)
     ApplyQuickFormat(InlineFormat)
@@ -143,9 +263,12 @@ pub struct AppState {
     pub active_folder: str = ""
     pub active_note: str = ""
     pub active_note_text: str = ""
+    pub active_meta: qb_core.NoteMeta = qb_core.NoteMeta {}
     pub active_blocks: Vec<qb_core.MdBlock>
     pub active_outline: Vec<qb_core.HeadingItem>
     pub active_wikilinks: Vec<str>
+    pub active_threads: Vec<str>
+    pub peek_thread_filter: Option<str> = .None
     pub image_cache: Vec<CachedImage>
     pub doc: Option<ui.SharedDocument> = .None
     pub editor_owner: Option<ui.authority.Owner> = .None
@@ -154,14 +277,18 @@ pub struct AppState {
     pub window_handle: u64 = 1
     pub dirty: bool = false
     pub surface: ActiveSurface = .FolderPage
-    /// Single-page note UX: `false` = calm writing canvas (with Slash `/` menu), `true` = formatted Note Preview.
+    pub overview_tab: OverviewTab = .Threads
+    pub overview_all_notebooks: bool = true
+    pub focused_thread: Option<str> = .None
     pub preview_mode: bool = false
     pub folder_view: FolderViewMode = .List
     pub sort_order: qb_core.SortOrder = .NameAsc
     pub sidebar_open: bool = true
     pub three_col: bool = false
     pub show_outline: bool = false
-    pub dark: bool = false
+    pub show_peek_margin: bool = true
+    pub show_sticker_picker: bool = false
+    pub theme: NotebookTheme = .Terracotta
     pub show_palette: bool = false
     pub palette_query: str = ""
     pub search_hits: Vec<qb_core.SearchHit>
@@ -227,7 +354,8 @@ fn persist_config(s: AppState) needs { std.sys.Fs } {
     let cfg = qb_core.WorkspaceConfig {
         roots: s.roots.clone(),
         pinned: s.pinned.clone(),
-        dark: s.dark,
+        dark: s.theme is .Midnight,
+        theme_id: theme_to_id(s.theme),
         three_col: s.three_col,
         sort_by_modified: s.sort_order is .ModifiedDesc,
         last_note: s.active_note.clone(),
@@ -238,7 +366,7 @@ fn persist_config(s: AppState) needs { std.sys.Fs } {
 pub fn AppState.init(initial_root: str, config_path: str, win_handle: u64) -> AppState needs { std.sys.Fs } {
     let roots: Vec<str> = []
     let pinned: Vec<str> = []
-    let dark = false
+    let theme = NotebookTheme.Terracotta
     let three_col = false
     let sort_order = qb_core.SortOrder.NameAsc
     let last_note = ""
@@ -251,7 +379,7 @@ pub fn AppState.init(initial_root: str, config_path: str, win_handle: u64) -> Ap
                 }
             }
             pinned = cfg.pinned
-            dark = cfg.dark
+            theme = theme_from_id(cfg.theme_id, cfg.dark)
             three_col = cfg.three_col
             if cfg.sort_by_modified { sort_order = .ModifiedDesc }
             last_note = cfg.last_note
@@ -282,11 +410,12 @@ pub fn AppState.init(initial_root: str, config_path: str, win_handle: u64) -> Ap
         active_blocks: [],
         active_outline: [],
         active_wikilinks: [],
+        active_threads: [],
         image_cache: [],
         window_handle: win_handle,
         sort_order,
         three_col,
-        dark,
+        theme,
         search_hits: [],
     }
     reload_trees(mut s)
@@ -348,9 +477,12 @@ pub fn remount_editor_for_window(mut s: AppState, win_handle: u64) {
 
 fn refresh_parsed_state(mut s: AppState, text: str) needs { std.sys.Fs } {
     s.active_note_text = text.clone()
+    let (meta, _body) = qb_core.parse_frontmatter(text)
+    s.active_meta = move meta
     s.active_blocks = qb_core.parse_markdown(text, s.active_note, s.active_root)
     s.active_outline = qb_core.extract_outline(text)
     s.active_wikilinks = qb_core.extract_wikilinks(text)
+    s.active_threads = qb_core.extract_threads(text)
 }
 
 pub fn open_note(mut s: AppState, path: str) needs { std.sys.Fs } {
@@ -364,8 +496,10 @@ pub fn open_note(mut s: AppState, path: str) needs { std.sys.Fs } {
     s.dirty = false
     s.show_rename = false
     s.show_palette = false
+    s.show_sticker_picker = false
     s.slash_match = .None
     s.slash_manual = false
+    s.peek_thread_filter = .None
     if !contains_str(s.open_tabs.view_of(), path) {
         s.open_tabs.push(path.clone())
     }
@@ -450,7 +584,7 @@ fn write_and_remount_active(mut s: AppState, next_txt: str) needs { std.sys.Fs }
     refresh_parsed_state(mut s, next_txt.clone())
     mount_editor_doc(mut s, next_txt)
     s.dirty = false
-    s.last_fingerprint = qb_core.compute_roots_fingerprint(s.roots.view_of())
+    reload_trees(mut s)
 }
 
 pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Clock, ui.desktop.Host } {
@@ -479,6 +613,7 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                     s.active_blocks = []
                     s.active_outline = []
                     s.active_wikilinks = []
+                    s.active_threads = []
                     s.doc = .None
                     s.editor_owner = .None
                     s.surface = .FolderPage
@@ -517,8 +652,16 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
         Msg.ToggleOutline => {
             s.show_outline = !s.show_outline
         }
-        Msg.ToggleTheme => {
-            s.dark = !s.dark
+        Msg.TogglePeekMargin => {
+            s.show_peek_margin = !s.show_peek_margin
+        }
+        Msg.CycleTheme => {
+            s.theme = next_theme(s.theme)
+            persist_config(s)
+            s.status_msg = "Theme: ${theme_label(s.theme)}"
+        }
+        Msg.SetTheme(t) => {
+            s.theme = t
             persist_config(s)
         }
         Msg.ToggleSort => {
@@ -530,11 +673,43 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
             persist_config(s)
         }
         Msg.ToggleMarkdownMode => {
+            if s.surface is .Overview {
+                s.surface = if s.active_note.is_empty() { .FolderPage } else { .NoteView }
+            }
             s.preview_mode = !s.preview_mode
             s.slash_match = .None
             s.slash_manual = false
             if !s.preview_mode {
                 cmds.focus(ui.key("root").child("workspace").child("main_surface").child("note_wrap").child("note_body").child("single_canvas").child("editor_wrap").child("md_editor"))
+            }
+        }
+        Msg.OpenOverview => {
+            s.show_palette = false
+            s.slash_match = .None
+            s.slash_manual = false
+            if s.surface is .Overview {
+                s.surface = if s.active_note.is_empty() { .FolderPage } else { .NoteView }
+            } else {
+                s.surface = .Overview
+            }
+        }
+        Msg.OpenThreadOverview(thread_name) => {
+            s.show_palette = false
+            s.surface = .Overview
+            s.overview_tab = .Threads
+            s.focused_thread = .Some(thread_name)
+        }
+        Msg.SetOverviewTab(tab) => {
+            s.overview_tab = tab
+        }
+        Msg.ToggleOverviewScope => {
+            s.overview_all_notebooks = !s.overview_all_notebooks
+        }
+        Msg.FocusOverviewThread(name) => {
+            if s.focused_thread is .Some(cur) && std.text.eq_ignore_ascii_case(cur, name) {
+                s.focused_thread = .None
+            } else {
+                s.focused_thread = .Some(name)
             }
         }
         Msg.SetFolderView(mode) => {
@@ -555,6 +730,7 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
             s.show_rename = false
             s.show_add_folder = false
             s.show_new_subfolder = false
+            s.show_sticker_picker = false
             s.slash_match = .None
             s.slash_manual = false
         }
@@ -705,7 +881,6 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                 let updated = qb_core.toggle_checkbox_at_line(s.active_note_text, line_no)
                 if updated != s.active_note_text {
                     write_and_remount_active(mut s, updated)
-                    reload_trees(mut s)
                 }
             }
         }
@@ -725,6 +900,26 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                 }
             }
         }
+        Msg.SelectPeekThread(thread_name) => {
+            if s.peek_thread_filter is .Some(cur) && std.text.eq_ignore_ascii_case(cur, thread_name) {
+                s.peek_thread_filter = .None
+            } else {
+                s.peek_thread_filter = .Some(thread_name)
+            }
+        }
+        Msg.ToggleStickerPicker => {
+            if !s.active_note.is_empty() {
+                s.show_sticker_picker = !s.show_sticker_picker
+            }
+        }
+        Msg.ApplySticker(emoji) => {
+            if !s.active_note.is_empty() {
+                let next_txt = qb_core.set_frontmatter_sticker(s.active_note_text, emoji)
+                write_and_remount_active(mut s, next_txt)
+                s.show_sticker_picker = false
+                s.status_msg = "Stamped $emoji"
+            }
+        }
         Msg.ToggleSlashMenu => {
             if !s.active_note.is_empty() {
                 s.preview_mode = false
@@ -739,7 +934,6 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                 let pending_match = std.mem.take(mut s.slash_match)
                 s.slash_manual = false
                 if kind is .PasteImage {
-                    // Strip the `/image` token first if present, then paste PNG
                     if move pending_match is .Some(m) {
                         let cleaned = qb_core.apply_slash_replacement(s.active_note_text, m, "")
                         write_and_remount_active(mut s, cleaned)
@@ -764,14 +958,16 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
             }
         }
         Msg.ApplyQuickFormat(fmt) => {
-            if !s.active_note.is_empty() && !s.preview_mode {
+            if !s.active_note.is_empty() {
+                s.preview_mode = false
                 let token = match fmt {
                     .Bold => "**bold**",
                     .Italic => "*italic*",
                     .Todo => "\n- [ ] ",
+                    .ThreadTag => " #Thread",
                 }
                 let next_txt = s.active_note_text.clone()
-                if !(fmt is .Todo) && !next_txt.is_empty() && !next_txt.ends_with(" ") && !next_txt.ends_with("\n") {
+                if !(fmt is .Todo) && !(fmt is .ThreadTag) && !next_txt.is_empty() && !next_txt.ends_with(" ") && !next_txt.ends_with("\n") {
                     next_txt.push(" ")
                 }
                 next_txt.push(token)
@@ -822,7 +1018,6 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                 if move delta is .Some(ed) {
                     s.pending_delta = .Some(move ed)
                     let latest = d.text().to_owned()
-                    // Detect `/` slash command at current caret position
                     let caret: u64 = if s.editor_owner is .Some(own) {
                         if d.session(own) is .Some(sess) { sess.selection.caret } else { latest.len() }
                     } else {
@@ -880,6 +1075,7 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                     s.active_note_text = ""
                     s.active_blocks = []
                     s.active_outline = []
+                    s.active_threads = []
                     s.doc = .None
                     s.editor_owner = .None
                     s.surface = .FolderPage
@@ -1001,9 +1197,13 @@ fn draw_folder_tree(s: AppState, folder: qb_core.FolderEntry, depth: u64, pal: P
             })
             v.row("note_${note.path}", ui.Box { gap: 6.0, align: .Center, style: n_st }) { mut v =>
                 v.on_click(Msg.SelectNote(note.path.clone()))
-                let ic = if note.pinned { "pin.fill" } else { "doc.text" }
-                let ic_col = if note.pinned || active_n { pal.accent } else { pal.muted }
-                v.system_symbol("ni", ic, 13.0, 11.5, 0u8, ui.IconTint.Color { color: ic_col })
+                if !note.sticker.is_empty() {
+                    v.text("st", note.sticker, nt_st)
+                } else {
+                    let ic = if note.pinned { "pin.fill" } else { "doc.text" }
+                    let ic_col = if note.pinned || active_n { pal.accent } else { pal.muted }
+                    v.system_symbol("ni", ic, 13.0, 11.5, 0u8, ui.IconTint.Color { color: ic_col })
+                }
                 v.text("t", note.title, nt_st)
             }
         }
@@ -1023,6 +1223,16 @@ fn draw_sidebar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
         hover_bg: .Some(pal.active_bg),
         radius: 8.0,
         pad: ui.Insets.xy(10.0, 6.5),
+    })
+    let ov_pill_st = v.style(ui.Style {
+        bg: if s.surface is .Overview { .Some(pal.active_bg) } else { .None },
+        hover_bg: .Some(pal.hover_bg),
+        radius: 8.0,
+        pad: ui.Insets.xy(10.0, 6.5),
+    })
+    let ov_txt_st = v.style(ui.Style {
+        color: .Some(if s.surface is .Overview { pal.accent } else { pal.text }),
+        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD),
     })
     let muted_12 = v.style(ui.Style {
         color: .Some(pal.muted),
@@ -1047,7 +1257,7 @@ fn draw_sidebar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
         font: ui.Font.sized(12.5, ui.FACE_REGULAR),
     })
 
-    v.col("sidebar", ui.Box { w: .Fixed(248.0), h: .Fill, gap: 8.0, style: sb_st }) { mut v =>
+    v.col("sidebar", ui.Box { w: .Fixed(248.0), h: .Fill, gap: 7.0, style: sb_st }) { mut v =>
         v.row("sb_top", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
             v.row("sb_left", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
                 icon_btn(mut v, "add_dir", "folder.badge.plus", pal.text, pal.hover_bg, .None, Msg.PickFolderNative)
@@ -1056,7 +1266,7 @@ fn draw_sidebar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
             }
             v.row("sb_right", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
                 icon_btn(mut v, "col3_btn", "rectangle.split.3x1", if s.three_col { pal.accent } else { pal.muted }, pal.hover_bg, if s.three_col { .Some(pal.active_bg) } else { .None }, Msg.ToggleThreeColumn)
-                icon_btn(mut v, "theme_btn", if s.dark { "sun.max" } else { "moon" }, pal.muted, pal.hover_bg, .None, Msg.ToggleTheme)
+                icon_btn(mut v, "theme_btn", "paintpalette", pal.accent, pal.hover_bg, .None, Msg.CycleTheme)
                 icon_btn(mut v, "hide_sb", "sidebar.left", pal.muted, pal.hover_bg, .None, Msg.ToggleSidebar)
             }
         }
@@ -1068,6 +1278,16 @@ fn draw_sidebar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
                 v.text("ph", "Search notes...", muted_12)
             }
             v.text("kbd", "Cmd K", kbd_st)
+        }
+
+        // Overview (Pages & Threads Graph) button right in sidebar
+        v.row("overview_trigger", ui.Box { align: .Center, justify: .SpaceBetween, style: ov_pill_st }) { mut v =>
+            v.on_click(Msg.OpenOverview)
+            v.row("ov_l", ui.Box { w: .Hug, gap: 7.0, align: .Center }) { mut v =>
+                v.system_symbol("ov_ic", "point.3.connected.trianglepath.dotted", 14.0, 12.5, 1u8, ui.IconTint.Color { color: if s.surface is .Overview { pal.accent } else { pal.muted } })
+                v.text("ov_tx", "Overview & Threads", ov_txt_st)
+            }
+            v.text("ov_k", "Cmd O", kbd_st)
         }
 
         if s.show_add_folder {
@@ -1091,7 +1311,7 @@ fn draw_sidebar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
         }
 
         v.scroll("sb_scroll", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>
-            v.text("fld_hdr", "FOLDERS", section_st)
+            v.text("fld_hdr", "NOTEBOOKS", section_st)
             for tree in s.trees {
                 draw_folder_tree(s, tree, 0, pal, mut v)
             }
@@ -1099,7 +1319,7 @@ fn draw_sidebar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
 
         if s.last_undo.is_some() || !s.status_msg.is_empty() {
             v.row("sb_foot", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(6.0, 2.0) }) { mut v =>
-                v.text("st", if s.status_msg.is_empty() { "Ready" } else { s.status_msg }, muted_12)
+                v.text("st", if s.status_msg.is_empty() { theme_label(s.theme) } else { s.status_msg }, muted_12)
                 if s.last_undo.is_some() {
                     let undo_st = v.style(ui.Style {
                         bg: .Some(pal.active_bg),
@@ -1167,6 +1387,14 @@ fn draw_tabs_bar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
         pad: ui.Insets { left: 12.0, top: 8.0, right: 12.0, bottom: 0.0, specified: true },
     })
     let border_st = v.style(ui.Style { bg: .Some(pal.subtle_border) })
+    let ov_btn_st = v.style(ui.Style {
+        bg: if s.surface is .Overview { .Some(pal.active_bg) } else { .None },
+        hover_bg: .Some(pal.hover_bg),
+        color: .Some(if s.surface is .Overview { pal.accent } else { pal.muted }),
+        radius: 6.0,
+        pad: ui.Insets.xy(8.0, 4.0),
+        font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD),
+    })
 
     v.col("tabs_wrap", ui.Box { gap: 6.0 }) { mut v =>
         v.row("tabs_row", ui.Box { align: .Center, justify: .SpaceBetween, gap: 8.0, style: bar_st }) { mut v =>
@@ -1197,7 +1425,8 @@ fn draw_tabs_bar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
                     }
                 }
             }
-            v.row("tabs_rhs", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
+            v.row("tabs_rhs", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
+                v.button_styled("ov_top", "Overview", ov_btn_st, Msg.OpenOverview)
                 icon_btn(mut v, "ref", "arrow.clockwise", pal.muted, pal.hover_bg, .None, Msg.ReloadFolders)
                 icon_btn(mut v, "finder", "arrow.up.forward.app", pal.muted, pal.hover_bg, .None, Msg.RevealActiveInFinder)
             }
@@ -1213,8 +1442,12 @@ fn draw_inline_rich_line(key: str, text: str, muted_done: bool, pal: Palette, mu
         font: ui.Font.sized(15.5, ui.FACE_REGULAR),
     })
     if spans.len() <= 1 {
-        v.text(key, text, plain_st)
-        return
+        if spans.len() == 1 && spans[0] is qb_core.InlineSpan.Tag(_) {
+            // Fall through to render underlined clickable thread
+        } else {
+            v.text(key, text, plain_st)
+            return
+        }
     }
     let bold_st = v.style(ui.Style {
         color: .Some(if muted_done { pal.muted } else { pal.text }),
@@ -1241,6 +1474,14 @@ fn draw_inline_rich_line(key: str, text: str, muted_done: bool, pal: Palette, mu
         pad: ui.Insets.xy(6.0, 1.5),
         font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD),
     })
+    let tag_st = v.style(ui.Style {
+        bg: .Some(pal.active_bg),
+        hover_bg: .Some(pal.hover_bg),
+        color: .Some(pal.accent),
+        radius: 5.0,
+        pad: ui.Insets.xy(6.0, 1.5),
+        font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD),
+    })
     v.row(key, ui.Box { gap: 4.0, align: .Center }) { mut v =>
         for j in 0..spans.len() {
             let sp = spans[j].clone()
@@ -1251,6 +1492,9 @@ fn draw_inline_rich_line(key: str, text: str, muted_done: bool, pal: Palette, mu
                 qb_core.InlineSpan.Code(t) => v.text("sp_$j", t, code_st),
                 qb_core.InlineSpan.WikiLink(target) => {
                     v.button_styled("sp_$j", target.clone(), link_st, Msg.OpenWikilink(target))
+                }
+                qb_core.InlineSpan.Tag(tag_name) => {
+                    v.button_styled("sp_$j", "#$tag_name", tag_st, Msg.OpenThreadOverview(tag_name))
                 }
             }
         }
@@ -1303,20 +1547,24 @@ fn draw_markdown_blocks(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
         radius: 8.0,
         pad: ui.Insets.xy(12.0, 10.0),
     })
-    let img_frame_st = v.style(ui.Style {
-        bg: .Some(pal.card_bg),
-        border: .Some(pal.subtle_border),
+    // Tactile Polaroid frame with generous bottom caption margin and soft shadow
+    let polaroid_st = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0)),
+        border: .Some(pal.border),
         border_w: 1.0,
-        radius: 10.0,
-        pad: ui.Insets.all(8.0),
+        radius: 4.0,
+        shadow_blur: 16.0,
+        shadow_dy: 6.0,
+        shadow_alpha: if pal.is_dark { 0.35 } else { 0.14 },
+        pad: ui.Insets { left: 10.0, top: 10.0, right: 10.0, bottom: 22.0, specified: true },
     })
     let img_txt_st = v.style(ui.Style {
         color: .Some(pal.accent),
         font: ui.Font.sized(12.5, ui.FACE_MONO),
     })
     let cap_st = v.style(ui.Style {
-        color: .Some(pal.muted),
-        font: ui.Font.sized(11.5, ui.FACE_REGULAR),
+        color: .Some(ui.Color.from_rgb(0x55524Du32, 1.0)),
+        font: ui.Font.sized(12.0, ui.FACE_REGULAR),
     })
     let chk_row_st = v.style(ui.Style {
         hover_bg: .Some(pal.hover_bg),
@@ -1370,11 +1618,11 @@ fn draw_markdown_blocks(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
                 let rendered_real = false
                 if resolved_path is .Some(img_path) {
                     if find_cached_image(s.image_cache.view_of(), img_path) is .Some(cached) {
-                        let max_w: f32 = 640.0
+                        let max_w: f32 = 540.0
                         let scale = if cached.w > max_w { max_w / cached.w } else { 1.0 }
                         let dw = cached.w * scale
                         let dh = cached.h * scale
-                        v.col("blk_$i", ui.Box { gap: 6.0, style: img_frame_st }) { mut v =>
+                        v.col("blk_$i", ui.Box { w: .Hug, gap: 10.0, align: .Center, style: polaroid_st }) { mut v =>
                             v.image("pic", ui.Size { w: dw, h: dh }, cached.id)
                             if !alt.is_empty() {
                                 v.text("cap", alt.clone(), cap_st)
@@ -1397,6 +1645,341 @@ fn draw_markdown_blocks(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
             }
             qb_core.MdBlock.Rule => {
                 v.rect("blk_$i", ui.Box { w: .Fill, h: .Fixed(1.0), style: rule_st })
+            }
+        }
+    }
+}
+
+fn draw_peek_margin(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
+    let filter_list: Vec<str> = if s.peek_thread_filter is .Some(t) {
+        [t.clone()]
+    } else {
+        s.active_threads.clone()
+    }
+    let related = qb_core.related_notes_for(s.trees.view_of(), s.active_note, filter_list.view_of())
+
+    let margin_st = v.style(ui.Style {
+        bg: .Some(pal.desk_bg),
+        pad: ui.Insets { left: 12.0, top: 14.0, right: 12.0, bottom: 14.0, specified: true },
+    })
+    let hdr_st = v.style(ui.Style {
+        color: .Some(pal.desk_ink),
+        font: ui.Font.sized(11.0, ui.FACE_BOLD),
+    })
+    let sub_st = v.style(ui.Style {
+        color: .Some(pal.desk_muted),
+        font: ui.Font.sized(11.0, ui.FACE_REGULAR),
+    })
+    let pill_idle = v.style(ui.Style {
+        bg: .Some(pal.card_bg),
+        hover_bg: .Some(pal.hover_bg),
+        color: .Some(pal.text),
+        radius: 6.0,
+        pad: ui.Insets.xy(7.0, 3.0),
+        font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD),
+    })
+    let pill_act = v.style(ui.Style {
+        bg: .Some(pal.accent),
+        color: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0)),
+        radius: 6.0,
+        pad: ui.Insets.xy(7.0, 3.0),
+        font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD),
+    })
+    let peek_card_st = v.style(ui.Style {
+        bg: .Some(pal.card_bg),
+        hover_bg: .Some(pal.hover_bg),
+        radius: 6.0,
+        shadow_blur: 10.0,
+        shadow_dy: 4.0,
+        shadow_alpha: 0.16,
+        pad: ui.Insets.all(10.0),
+    })
+    let card_date_st = v.style(ui.Style {
+        color: .Some(pal.accent),
+        font: ui.Font.sized(11.0, ui.FACE_BOLD),
+    })
+    let card_t_st = v.style(ui.Style {
+        color: .Some(pal.text),
+        font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD),
+    })
+    let card_ex_st = v.style(ui.Style {
+        color: .Some(pal.muted),
+        font: ui.Font.sized(11.0, ui.FACE_REGULAR),
+    })
+
+    v.col("peek_margin", ui.Box { w: .Fixed(224.0), h: .Fill, gap: 10.0, style: margin_st }) { mut v =>
+        v.row("pm_hdr", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("pm_t", "THREADS & PEEK", hdr_st)
+            v.text("pm_n", "on ${related.len()} other pages", sub_st)
+        }
+
+        if !s.active_threads.is_empty() {
+            v.col("pm_pills", ui.Box { gap: 4.0 }) { mut v =>
+                for i in 0..s.active_threads.len() {
+                    let t = s.active_threads[i].clone()
+                    let is_sel = if s.peek_thread_filter is .Some(f) { std.text.eq_ignore_ascii_case(f, t) } else { false }
+                    v.row("pt_$i", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                        v.button_styled("pb", "#$t", if is_sel { pill_act } else { pill_idle }, Msg.SelectPeekThread(t.clone()))
+                        icon_btn(mut v, "po", "point.3.connected.trianglepath.dotted", pal.desk_ink, pal.hover_bg, .None, Msg.OpenThreadOverview(t))
+                    }
+                }
+            }
+        }
+
+        v.scroll("pm_cards", ui.Box { h: .Fill, gap: 10.0 }) { mut v =>
+            if related.is_empty() {
+                v.text("pm_empty", "Add #Tag or [[Link]] to connect pages.", sub_st)
+            } else {
+                for note in related {
+                    v.col("pk_${note.path}", ui.Box { gap: 4.0, style: peek_card_st }) { mut v =>
+                        v.on_click(Msg.SelectNote(note.path.clone()))
+                        v.row("pkh", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                            let d = if note.date_label.is_empty() { "Note" } else { note.date_label.clone() }
+                            v.text("d", d, card_date_st)
+                            if !note.sticker.is_empty() {
+                                v.text("st", note.sticker, card_t_st)
+                            }
+                        }
+                        v.text("t", note.title, card_t_st)
+                        if !note.excerpt.is_empty() {
+                            v.text("e", note.excerpt, card_ex_st)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn draw_overview(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
+    let scope_root: Option<str> = if s.overview_all_notebooks { .None } else { .Some(s.active_root.clone()) }
+    let groups = qb_core.build_thread_index(s.trees.view_of(), scope_root)
+
+    let all_pages: Vec<qb_core.NoteEntry> = []
+    for tree in s.trees {
+        let include = match scope_root {
+            .None => true,
+            .Some(r) => tree.path == r,
+        }
+        if include {
+            let flat = qb_core.flatten_notes(tree)
+            for n in move flat {
+                all_pages.push(move n)
+            }
+        }
+    }
+
+    let desk_st = v.style(ui.Style {
+        bg: .Some(pal.desk_bg),
+        pad: ui.Insets.xy(28.0, 20.0),
+    })
+    let title_st = v.style(ui.Style {
+        color: .Some(pal.desk_ink),
+        font: ui.Font.sized(24.0, ui.FACE_BOLD),
+    })
+    let sub_st = v.style(ui.Style {
+        color: .Some(pal.desk_muted),
+        font: ui.Font.sized(13.0, ui.FACE_REGULAR),
+    })
+    let card_st = v.style(ui.Style {
+        bg: .Some(pal.card_bg),
+        hover_bg: .Some(pal.hover_bg),
+        radius: 6.0,
+        shadow_blur: 14.0,
+        shadow_dy: 6.0,
+        shadow_alpha: if pal.is_dark { 0.35 } else { 0.16 },
+        pad: ui.Insets.all(14.0),
+    })
+    let card_date_st = v.style(ui.Style {
+        color: .Some(pal.accent),
+        font: ui.Font.sized(12.0, ui.FACE_BOLD),
+    })
+    let card_title_st = v.style(ui.Style {
+        color: .Some(pal.text),
+        font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD),
+    })
+    let card_ex_st = v.style(ui.Style {
+        color: .Some(pal.muted),
+        font: ui.Font.sized(12.0, ui.FACE_REGULAR),
+    })
+    let hub_idle_st = v.style(ui.Style {
+        bg: .Some(pal.card_bg),
+        hover_bg: .Some(pal.hover_bg),
+        color: .Some(pal.text),
+        radius: 10.0,
+        shadow_blur: 10.0,
+        shadow_dy: 4.0,
+        shadow_alpha: 0.14,
+        pad: ui.Insets.xy(14.0, 8.0),
+        font: ui.Font.sized(15.0, ui.FACE_BOLD),
+    })
+    let hub_act_st = v.style(ui.Style {
+        bg: .Some(pal.desk_ink),
+        color: .Some(pal.card_bg),
+        radius: 10.0,
+        shadow_blur: 14.0,
+        shadow_dy: 6.0,
+        shadow_alpha: 0.22,
+        pad: ui.Insets.xy(18.0, 10.0),
+        font: ui.Font.sized(20.0, ui.FACE_BOLD),
+    })
+    let pill_bar_st = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x1C1410u32, 0.20)),
+        radius: 10.0,
+        pad: ui.Insets.all(3.0),
+    })
+    let tab_idle = v.style(ui.Style {
+        color: .Some(pal.desk_ink),
+        hover_bg: .Some(pal.hover_bg),
+        radius: 7.0,
+        pad: ui.Insets.xy(12.0, 5.0),
+        font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD),
+    })
+    let tab_act = v.style(ui.Style {
+        bg: .Some(pal.card_bg),
+        color: .Some(pal.text),
+        radius: 7.0,
+        pad: ui.Insets.xy(12.0, 5.0),
+        font: ui.Font.sized(12.0, ui.FACE_BOLD),
+    })
+    let ribbon_st = v.style(ui.Style { bg: .Some(pal.accent), radius: 2.0 })
+
+    v.col("overview_root", ui.Box { w: .Fill, h: .Fill, gap: 16.0, style: desk_st }) { mut v =>
+        // Top overview header
+        v.row("ov_hdr", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.col("ov_l", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
+                let hdr_title = match s.overview_tab {
+                    .Pages => "Pages Overview",
+                    .Threads => if s.focused_thread is .Some(ft) { "Thread: $ft" } else { "Threads Map" },
+                }
+                v.text("ov_h", hdr_title, title_st)
+                let scope_lbl = if s.overview_all_notebooks { "All Notebooks (${all_pages.len()} pages)" } else { "${qb_core.base_name(s.active_root)} (${all_pages.len()} pages)" }
+                v.text("ov_s", scope_lbl, sub_st)
+            }
+            v.row("ov_r", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                v.button_styled("ov_back", "Back to Note", tab_act, Msg.OpenOverview)
+                v.button_styled("ov_new", "+ Note", tab_act, Msg.QuickCreateNote)
+            }
+        }
+
+        // Main Overview canvas
+        v.scroll("ov_body", ui.Box { h: .Fill, gap: 18.0 }) { mut v =>
+            match s.overview_tab {
+                .Pages => {
+                    let tracks: Vec<ui.GridTrack> = [.Fr { n: 1.0 }, .Fr { n: 1.0 }, .Fr { n: 1.0 }]
+                    v.grid("ov_pages_grid", ui.Box { gap: 16.0 }, tracks.view_of()) { mut v =>
+                        for note in all_pages {
+                            v.col("ovp_${note.path}", ui.Box { gap: 6.0, min_h: 136.0, style: card_st }) { mut v =>
+                                v.on_click(Msg.SelectNote(note.path.clone()))
+                                v.row("top", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                                    let d = if note.date_label.is_empty() { "${note.word_count}w" } else { note.date_label.clone() }
+                                    v.text("dt", d, card_date_st)
+                                    v.row("r", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                                        if !note.sticker.is_empty() {
+                                            v.text("st", note.sticker, card_title_st)
+                                        }
+                                        v.rect("rib", ui.Box { w: .Fixed(8.0), h: .Fixed(14.0), style: ribbon_st })
+                                    }
+                                }
+                                v.text("ti", note.title, card_title_st)
+                                v.text("ex", if note.excerpt.is_empty() { "Empty note" } else { note.excerpt }, card_ex_st)
+                            }
+                        }
+                    }
+                }
+                .Threads => {
+                    if groups.is_empty() {
+                        v.text("no_th", "No threads yet — add #Yellow or [[Topic]] in any note to connect them here.", sub_st)
+                    } else {
+                        // Thread hub pills row
+                        v.row("th_hubs", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+                            for i in 0..groups.len() {
+                                let g = groups[i].clone()
+                                let is_foc = if s.focused_thread is .Some(ft) { std.text.eq_ignore_ascii_case(ft, g.name) } else { false }
+                                v.button_styled("hub_$i", "${g.name} (${g.notes.len()})", if is_foc { hub_act_st } else { hub_idle_st }, Msg.FocusOverviewThread(g.name))
+                            }
+                        }
+
+                        // Find focused group (or top group) to draw organic GPU Bezier thread connections
+                        let active_group_opt: Option<qb_core.ThreadGroup> = if s.focused_thread is .Some(ft) {
+                            let found: Option<qb_core.ThreadGroup> = .None
+                            for g in groups {
+                                if std.text.eq_ignore_ascii_case(g.name, ft) {
+                                    found = .Some(g.clone())
+                                    break
+                                }
+                            }
+                            found
+                        } else {
+                            .Some(groups[0].clone())
+                        }
+
+                        if active_group_opt is .Some(ag) {
+                            let n_cards = ag.notes.len()
+                            let line_col = pal.thread_line
+
+                            // GPU Bezier connector canvas linking the central Thread hub to each page card below
+                            v.canvas("thread_bezier", ui.Size { w: 920.0, h: 120.0 }) { mut ctx, _t =>
+                                let cx: f32 = 460.0
+                                let cy: f32 = 16.0
+                                let st = ui.canvas.StrokeStyle.plain(line_col)
+                                let count = if n_cards > 6 { 6u64 } else { n_cards }
+                                if count > 0 {
+                                    for idx in 0..count {
+                                        let frac = (idx.to_f64() + 0.5) / count.to_f64()
+                                        let tx = (80.0 + frac * 760.0).to_f32()
+                                        let ty: f32 = 114.0
+                                        let ctrl_x = (cx + tx) * 0.5
+                                        let ctrl_y: f32 = 64.0
+                                        ctx.quad_bezier(
+                                            ui.canvas.Pt.new(cx, cy),
+                                            ui.canvas.Pt.new(ctrl_x, ctrl_y),
+                                            ui.canvas.Pt.new(tx, ty),
+                                            st,
+                                        )
+                                    }
+                                }
+                            }
+
+                            let tracks: Vec<ui.GridTrack> = [.Fr { n: 1.0 }, .Fr { n: 1.0 }, .Fr { n: 1.0 }]
+                            v.grid("th_cards_grid", ui.Box { gap: 16.0 }, tracks.view_of()) { mut v =>
+                                for note in ag.notes {
+                                    v.col("thc_${note.path}", ui.Box { gap: 6.0, min_h: 132.0, style: card_st }) { mut v =>
+                                        v.on_click(Msg.SelectNote(note.path.clone()))
+                                        v.row("top", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                                            let d = if note.date_label.is_empty() { "${note.word_count}w" } else { note.date_label.clone() }
+                                            v.text("dt", d, card_date_st)
+                                            if !note.sticker.is_empty() {
+                                                v.text("st", note.sticker, card_title_st)
+                                            }
+                                        }
+                                        v.text("ti", note.title, card_title_st)
+                                        v.text("ex", if note.excerpt.is_empty() { "Empty note" } else { note.excerpt }, card_ex_st)
+                                    }
+                                }
+                            }
+
+                            let cap = if s.focused_thread is .Some(ft) {
+                                "$ft is on ${ag.notes.len()} pages. Click it again to see everything."
+                            } else {
+                                "Showing top thread '${ag.name}' (${ag.notes.len()} pages). Click any thread above to focus."
+                            }
+                            v.text("th_cap", cap, sub_st)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom floating switchers (Pages | Threads  +  This Notebook | All Notebooks)
+        v.row("ov_foot", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.row("ov_tabs", ui.Box { w: .Hug, gap: 4.0, style: pill_bar_st }) { mut v =>
+                v.button_styled("ov_t_pages", "Pages", if s.overview_tab is .Pages { tab_act } else { tab_idle }, Msg.SetOverviewTab(.Pages))
+                v.button_styled("ov_t_threads", "Threads", if s.overview_tab is .Threads { tab_act } else { tab_idle }, Msg.SetOverviewTab(.Threads))
+            }
+            v.row("ov_scope", ui.Box { w: .Hug, gap: 4.0, style: pill_bar_st }) { mut v =>
+                v.button_styled("ov_sc_one", "This Notebook", if !s.overview_all_notebooks { tab_act } else { tab_idle }, Msg.ToggleOverviewScope)
+                v.button_styled("ov_sc_all", "All Notebooks", if s.overview_all_notebooks { tab_act } else { tab_idle }, Msg.ToggleOverviewScope)
             }
         }
     }
@@ -1580,7 +2163,9 @@ fn draw_folder_page(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
                                 v.on_click(Msg.SelectNote(note.path.clone()))
                                 v.col("lhs", ui.Box { gap: 3.0 }) { mut v =>
                                     v.row("tl", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
-                                        if note.pinned {
+                                        if !note.sticker.is_empty() {
+                                            v.text("st", note.sticker, card_title_st)
+                                        } else if note.pinned {
                                             v.system_symbol("pi", "pin.fill", 12.0, 11.0, 0u8, ui.IconTint.Color { color: pal.accent })
                                         }
                                         v.text("t", note.title, card_title_st)
@@ -1651,6 +2236,52 @@ fn draw_outline_drawer(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
     }
 }
 
+fn draw_tactile_dock(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
+    let dock_st = v.style(ui.Style {
+        bg: .Some(pal.card_bg),
+        border: .Some(pal.border),
+        border_w: 1.0,
+        radius: 12.0,
+        shadow_blur: 14.0,
+        shadow_dy: 4.0,
+        shadow_alpha: if pal.is_dark { 0.30 } else { 0.10 },
+        pad: ui.Insets.xy(10.0, 6.0),
+    })
+    let item_st = v.style(ui.Style {
+        color: .Some(pal.text),
+        hover_bg: .Some(pal.hover_bg),
+        radius: 7.0,
+        pad: ui.Insets.xy(9.0, 4.5),
+        font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD),
+    })
+    let sticker_btn_st = v.style(ui.Style {
+        hover_bg: .Some(pal.hover_bg),
+        radius: 6.0,
+        pad: ui.Insets.xy(6.0, 3.0),
+        font: ui.Font.sized(16.0, ui.FACE_REGULAR),
+    })
+
+    v.col("dock_wrap", ui.Box { align: .Center, gap: 6.0, pad: ui.Insets { left: 12.0, top: 6.0, right: 12.0, bottom: 12.0, specified: true } }) { mut v =>
+        if s.show_sticker_picker {
+            let stickers: Vec<str> = ["✨", "🌻", "🧡", "☀️", "📌", "🧠", "🎯", "🔥"]
+            v.row("sticker_bar", ui.Box { w: .Hug, gap: 4.0, align: .Center, style: dock_st }) { mut v =>
+                for i in 0..stickers.len() {
+                    let em = stickers[i].clone()
+                    v.button_styled("stk_$i", em.clone(), sticker_btn_st, Msg.ApplySticker(em))
+                }
+            }
+        }
+        v.row("dock_pill", ui.Box { w: .Hug, gap: 4.0, align: .Center, style: dock_st }) { mut v =>
+            v.button_styled("dk_photo", "Photo", item_st, Msg.PasteImageFromClipboard)
+            v.button_styled("dk_sticker", "Sticker", item_st, Msg.ToggleStickerPicker)
+            v.button_styled("dk_thread", "#Thread", item_st, Msg.ApplyQuickFormat(.ThreadTag))
+            v.button_styled("dk_todo", "To-do", item_st, Msg.ApplyQuickFormat(.Todo))
+            v.button_styled("dk_slash", "/ Block", item_st, Msg.ToggleSlashMenu)
+            v.button_styled("dk_md", if s.preview_mode { "Markdown" } else { "Preview" }, item_st, Msg.ToggleMarkdownMode)
+        }
+    }
+}
+
 fn draw_note_view(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
     let crumb_btn_st = v.style(ui.Style {
         color: .Some(pal.muted),
@@ -1672,16 +2303,6 @@ fn draw_note_view(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
         color: .Some(if s.preview_mode { pal.accent } else { pal.text }),
         pad: ui.Insets.xy(10.0, 4.5),
         font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD),
-    })
-    let slash_btn_st = v.style(ui.Style {
-        bg: .Some(if s.slash_manual || s.slash_match.is_some() { pal.active_bg } else { pal.card_bg }),
-        hover_bg: .Some(pal.hover_bg),
-        border: .Some(pal.subtle_border),
-        border_w: 1.0,
-        radius: 6.0,
-        color: .Some(pal.accent),
-        pad: ui.Insets.xy(8.0, 4.0),
-        font: ui.Font.sized(12.0, ui.FACE_MONO),
     })
     let editor_st = v.style(ui.Style {
         bg: .Some(pal.surface_bg),
@@ -1706,24 +2327,26 @@ fn draw_note_view(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
     })
 
     v.col("note_wrap", ui.Box { h: .Fill }) { mut v =>
-        // Calm single-page header: breadcrumb + single Preview/Markdown toggle + quiet tools
         v.row("note_bar", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
             v.row("crumb_row", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                if !s.active_meta.sticker.is_empty() {
+                    v.text("st", s.active_meta.sticker, title_crumb_st)
+                }
                 v.button_styled("crumb_dir", qb_core.base_name(s.active_folder), crumb_btn_st, Msg.SelectFolder(s.active_folder.clone()))
                 v.text("sep", "/", crumb_btn_st)
                 v.text("crumb_file", tab_label(s.active_note), title_crumb_st)
+                if !s.active_meta.date.is_empty() {
+                    v.text("dt", "• ${s.active_meta.date}", crumb_btn_st)
+                }
                 icon_btn(mut v, "ren_btn", "pencil", pal.muted, pal.hover_bg, if s.show_rename { .Some(pal.active_bg) } else { .None }, Msg.ToggleRenameBar)
             }
 
             v.row("note_tools", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
-                if !s.preview_mode {
-                    v.button_styled("slash_btn", "/ Insert", slash_btn_st, Msg.ToggleSlashMenu)
-                }
                 let toggle_lbl = if s.preview_mode { "Edit Markdown" } else { "Preview Note" }
                 v.button_styled("mode_tog", toggle_lbl, mode_toggle_st, Msg.ToggleMarkdownMode)
-                icon_btn(mut v, "img_btn", "photo", pal.muted, pal.hover_bg, .None, Msg.PasteImageFromClipboard)
                 let pinned = contains_str(s.pinned.view_of(), s.active_note)
                 icon_btn(mut v, "pin_btn", if pinned { "pin.fill" } else { "pin" }, if pinned { pal.accent } else { pal.muted }, pal.hover_bg, if pinned { .Some(pal.active_bg) } else { .None }, Msg.TogglePinActive)
+                icon_btn(mut v, "peek_btn", "rectangle.righthalf.inset.filled", if s.show_peek_margin { pal.accent } else { pal.muted }, pal.hover_bg, if s.show_peek_margin { .Some(pal.active_bg) } else { .None }, Msg.TogglePeekMargin)
                 icon_btn(mut v, "ol_btn", "list.bullet.indent", if s.show_outline { pal.accent } else { pal.muted }, pal.hover_bg, if s.show_outline { .Some(pal.active_bg) } else { .None }, Msg.ToggleOutline)
                 icon_btn(mut v, "trash_btn", "trash", pal.danger, pal.hover_bg, .None, Msg.TrashActiveNote)
             }
@@ -1752,60 +2375,63 @@ fn draw_note_view(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
         v.rect("bar_rule", ui.Box { w: .Fill, h: .Fixed(1.0), style: divider_st })
 
         v.row("note_body", ui.Box { h: .Fill }) { mut v =>
-            v.stack("single_canvas", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-                if !s.preview_mode {
-                    // Single centered calm writing canvas (720px reading column)
-                    v.col("editor_wrap", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets.xy(32.0, 20.0) }) { mut v =>
-                        if s.doc is .Some(doc) {
-                            if s.editor_owner is .Some(owner) {
-                                v.editor(
-                                    "md_editor",
-                                    "Write your note... Type / for commands",
-                                    doc,
-                                    owner,
-                                    ui.EditorSpec { w: .Fill, h: .Fill, style: editor_st },
-                                    |move ch| Msg.EditorChanged(move ch),
-                                )
+            v.col("note_main_col", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                v.stack("single_canvas", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                    if !s.preview_mode {
+                        v.col("editor_wrap", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets.xy(32.0, 20.0) }) { mut v =>
+                            if s.doc is .Some(doc) {
+                                if s.editor_owner is .Some(owner) {
+                                    v.editor(
+                                        "md_editor",
+                                        "Write your note... Type / for commands",
+                                        doc,
+                                        owner,
+                                        ui.EditorSpec { w: .Fill, h: .Fill, style: editor_st },
+                                        |move ch| Msg.EditorChanged(move ch),
+                                    )
+                                }
+                            }
+                            v.row("ed_hint", ui.Box { w: .Fill, justify: .SpaceBetween, pad: ui.Insets.xy(12.0, 4.0) }) { mut v =>
+                                v.text("h1", "Type / for blocks  •  #Tag for Threads  •  Cmd+Shift+M Preview", hint_st)
+                                v.text("h2", "${qb_core.count_words(s.active_note_text)} words", hint_st)
                             }
                         }
-                        v.row("ed_hint", ui.Box { w: .Fill, justify: .SpaceBetween, pad: ui.Insets.xy(12.0, 6.0) }) { mut v =>
-                            v.text("h1", "Type / for commands  •  Cmd+B Bold  •  Cmd+I Italic  •  Cmd+Shift+M Preview", hint_st)
-                            v.text("h2", "${qb_core.count_words(s.active_note_text)} words", hint_st)
-                        }
-                    }
 
-                    // Floating Slash Command menu when `/` is typed or `/ Insert` clicked
-                    if s.slash_manual || s.slash_match.is_some() {
-                        v.col("slash_pos", ui.Box { w: .Fill, h: .Fill, align: .End, pad: ui.Insets { left: 24.0, top: 18.0, right: 28.0, bottom: 24.0, specified: true } }) { mut v =>
-                            draw_slash_menu(s, pal, mut v)
+                        if s.slash_manual || s.slash_match.is_some() {
+                            v.col("slash_pos", ui.Box { w: .Fill, h: .Fill, align: .End, pad: ui.Insets { left: 24.0, top: 18.0, right: 28.0, bottom: 24.0, specified: true } }) { mut v =>
+                                draw_slash_menu(s, pal, mut v)
+                            }
                         }
-                    }
-                } else {
-                    // Formatted single-page Note Preview (inline spans, checkboxes, real GPU images, wikilinks)
-                    v.scroll("prev_pane", ui.Box { w: .Fill, h: .Fill, gap: 10.0, align: .Center, pad: ui.Insets.xy(36.0, 26.0) }) { mut v =>
-                        v.col("reading_col", ui.Box { w: .Fill, max_w: 720.0, gap: 10.0 }) { mut v =>
-                            draw_markdown_blocks(s, pal, mut v)
-                            if !s.active_wikilinks.is_empty() {
-                                let wl_chip_st = v.style(ui.Style {
-                                    bg: .Some(pal.accent_soft),
-                                    hover_bg: .Some(pal.active_bg),
-                                    color: .Some(pal.accent),
-                                    radius: 6.0,
-                                    pad: ui.Insets.xy(9.0, 4.0),
-                                    font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD),
-                                })
-                                v.row("wlinks_row", ui.Box { gap: 6.0, pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
-                                    for i in 0..s.active_wikilinks.len() {
-                                        let link = s.active_wikilinks[i].clone()
-                                        v.button_styled("wl_$i", "[[$link]]", wl_chip_st, Msg.OpenWikilink(link))
+                    } else {
+                        v.scroll("prev_pane", ui.Box { w: .Fill, h: .Fill, gap: 10.0, align: .Center, pad: ui.Insets.xy(36.0, 26.0) }) { mut v =>
+                            v.col("reading_col", ui.Box { w: .Fill, max_w: 720.0, gap: 10.0 }) { mut v =>
+                                draw_markdown_blocks(s, pal, mut v)
+                                if !s.active_wikilinks.is_empty() {
+                                    let wl_chip_st = v.style(ui.Style {
+                                        bg: .Some(pal.accent_soft),
+                                        hover_bg: .Some(pal.active_bg),
+                                        color: .Some(pal.accent),
+                                        radius: 6.0,
+                                        pad: ui.Insets.xy(9.0, 4.0),
+                                        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD),
+                                    })
+                                    v.row("wlinks_row", ui.Box { gap: 6.0, pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                                        for i in 0..s.active_wikilinks.len() {
+                                            let link = s.active_wikilinks[i].clone()
+                                            v.button_styled("wl_$i", "[[$link]]", wl_chip_st, Msg.OpenWikilink(link))
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+                draw_tactile_dock(s, pal, mut v)
             }
 
+            if s.show_peek_margin && !s.active_threads.is_empty() {
+                draw_peek_margin(s, pal, mut v)
+            }
             if s.show_outline {
                 v.rect("ol_rule", ui.Box { w: .Fixed(1.0), h: .Fill, style: divider_st })
                 draw_outline_drawer(s, pal, mut v)
@@ -1886,6 +2512,11 @@ fn draw_command_palette(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
                             }
                         }
                     } else {
+                        v.row("act_ov", ui.Box { gap: 8.0, align: .Center, style: row_st }) { mut v =>
+                            v.on_click(Msg.OpenOverview)
+                            v.system_symbol("ic", "point.3.connected.trianglepath.dotted", 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.accent })
+                            v.text("tx", "Open Overview & Threads Graph  (Cmd+O)", t_st)
+                        }
                         v.row("act_new", ui.Box { gap: 8.0, align: .Center, style: row_st }) { mut v =>
                             v.on_click(Msg.QuickCreateNote)
                             v.system_symbol("ic", "square.and.pencil", 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.accent })
@@ -1901,20 +2532,15 @@ fn draw_command_palette(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
                             v.system_symbol("ic", "folder.badge.plus", 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.accent })
                             v.text("tx", "Add Real Folder from Disk...", t_st)
                         }
+                        v.row("act_th", ui.Box { gap: 8.0, align: .Center, style: row_st }) { mut v =>
+                            v.on_click(Msg.CycleTheme)
+                            v.system_symbol("ic", "paintpalette", 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.accent })
+                            v.text("tx", "Cycle Notebook Theme (Current: ${theme_label(s.theme)})", t_st)
+                        }
                         v.row("act_col3", ui.Box { gap: 8.0, align: .Center, style: row_st }) { mut v =>
                             v.on_click(Msg.ToggleThreeColumn)
                             v.system_symbol("ic", "rectangle.split.3x1", 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.muted })
                             v.text("tx", if s.three_col { "Switch to Two-Column Layout" } else { "Switch to Three-Column Layout" }, t_st)
-                        }
-                        v.row("act_ol", ui.Box { gap: 8.0, align: .Center, style: row_st }) { mut v =>
-                            v.on_click(Msg.ToggleOutline)
-                            v.system_symbol("ic", "list.bullet.indent", 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.muted })
-                            v.text("tx", if s.show_outline { "Hide Document Outline" } else { "Show Document Outline" }, t_st)
-                        }
-                        v.row("act_th", ui.Box { gap: 8.0, align: .Center, style: row_st }) { mut v =>
-                            v.on_click(Msg.ToggleTheme)
-                            v.system_symbol("ic", if s.dark { "sun.max" } else { "moon" }, 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.muted })
-                            v.text("tx", if s.dark { "Switch to Light Appearance" } else { "Switch to Dark Appearance" }, t_st)
                         }
                     }
                 }
@@ -1924,27 +2550,28 @@ fn draw_command_palette(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
 }
 
 pub fn draw(s: AppState, mut v: ui.View<Msg>) {
-    let pal = palette(s.dark)
+    let pal = palette(s.theme)
     let root_st = v.style(ui.Style { bg: .Some(pal.sidebar_bg) })
 
     let main_surface_st = v.style(ui.Style {
         bg: .Some(pal.surface_bg),
         shadow_blur: 14.0,
         shadow_dy: 0.0,
-        shadow_alpha: if s.dark { 0.30 } else { 0.07 },
+        shadow_alpha: if pal.is_dark { 0.30 } else { 0.08 },
     })
 
     v.stack("root", ui.Box { w: .Fill, h: .Fill, style: root_st }) { mut v =>
         // Global keyboard shortcuts
         v.key(.Char { ch: 107u32 }, ui.Mods { cmd: true }, Msg.OpenPalette)                             // Cmd+K
         v.key(.Char { ch: 106u32 }, ui.Mods { cmd: true }, Msg.OpenPalette)                             // Cmd+J
+        v.key(.Char { ch: 111u32 }, ui.Mods { cmd: true }, Msg.OpenOverview)                            // Cmd+O
         v.key(.Char { ch: 110u32 }, ui.Mods { cmd: true }, Msg.QuickCreateNote)                         // Cmd+N
         v.key(.Char { ch: 92u32 }, ui.Mods { cmd: true }, Msg.ToggleSidebar)                            // Cmd+\
         v.key(.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.CloseActiveTab)                          // Cmd+W
         v.key(.Char { ch: 115u32 }, ui.Mods { cmd: true }, Msg.SaveActiveNote)                          // Cmd+S
         v.key(.Char { ch: 109u32 }, ui.Mods { cmd: true, shift: true }, Msg.ToggleMarkdownMode)         // Cmd+Shift+M
         v.key(.Char { ch: 118u32 }, ui.Mods { cmd: true, shift: true }, Msg.PasteImageFromClipboard)    // Cmd+Shift+V
-        v.key(.Char { ch: 100u32 }, ui.Mods { cmd: true, shift: true }, Msg.ToggleTheme)                // Cmd+Shift+D
+        v.key(.Char { ch: 100u32 }, ui.Mods { cmd: true, shift: true }, Msg.CycleTheme)                 // Cmd+Shift+D
         v.key(.Char { ch: 98u32 }, ui.Mods { cmd: true }, Msg.ApplyQuickFormat(.Bold))                  // Cmd+B
         v.key(.Char { ch: 105u32 }, ui.Mods { cmd: true }, Msg.ApplyQuickFormat(.Italic))               // Cmd+I
         v.key(.Char { ch: 116u32 }, ui.Mods { cmd: true, shift: true }, Msg.ApplyQuickFormat(.Todo))    // Cmd+Shift+T
@@ -1954,7 +2581,7 @@ pub fn draw(s: AppState, mut v: ui.View<Msg>) {
             if s.sidebar_open {
                 draw_sidebar(s, pal, mut v)
             }
-            if s.three_col {
+            if s.three_col && !(s.surface is .Overview) {
                 draw_middle_list(s, pal, mut v)
             }
 
@@ -1963,6 +2590,7 @@ pub fn draw(s: AppState, mut v: ui.View<Msg>) {
                 match s.surface {
                     .FolderPage => draw_folder_page(s, pal, mut v),
                     .NoteView => draw_note_view(s, pal, mut v),
+                    .Overview => draw_overview(s, pal, mut v),
                 }
             }
         }
@@ -1986,15 +2614,14 @@ pub fn run_desktop(initial_root: str, config_path: str) -> u8 needs { std.sys.Fs
         r.sh.clear()
         let spec = ui.app.WindowSpec {
             kind: ui.app.WindowKind.Standard {
-                initial_size: ui.Size { w: 1260.0, h: 820.0 },
+                initial_size: ui.Size { w: 1280.0, h: 820.0 },
                 min: .Some(ui.Size { w: 760.0, h: 500.0 }),
                 toolbar: ui.app.Toolbar.Unified { sidebar_w: if s.sidebar_open { 248.0 } else { 0.0 } },
             },
-            theme: if s.dark { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
-            capacity: 1024u64,
+            theme: if s.theme is .Midnight { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
+            capacity: 1536u64,
         }
         r.sh.window_with(ui.app.MAIN, "QuietBlood", spec)
-        // Auto-watch folders every 2 seconds for external changes from Finder/Git/AI agents
         r.sh.every("auto_sync", std.time.seconds(2), Msg.AutoSyncTick)
         r.reconcile_windows()
         if !opened {

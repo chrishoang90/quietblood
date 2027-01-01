@@ -185,3 +185,36 @@ test "roots fingerprint changes when external file is created or edited" {
     }
 }
 
+test "frontmatter, stickers, #tags, ThreadGroup index, and related notes work cleanly" {
+    provide { std.sys.MemFs } {
+        seed_sample_notes("/demo")?
+        let pins: Vec<str> = []
+        let tree = scan_folder("/demo", pins.view_of(), SortOrder.NameAsc)?
+        assert tree.note_count == 5
+
+        let trees: Vec<FolderEntry> = [tree]
+        let groups = build_thread_index(trees.view_of(), .None)
+        assert groups.len() >= 3
+
+        // Yellow appears across multiple notes
+        let yellow_filter: Vec<str> = ["Yellow"]
+        let related = related_notes_for(trees.view_of(), "/demo/Welcome.md", yellow_filter.view_of())
+        assert related.len() >= 2
+
+        // Sticker update preserves frontmatter & body
+        let raw = read_note("/demo/Welcome.md")?
+        let stamped = set_frontmatter_sticker(raw, "🌻")
+        let (meta, body) = parse_frontmatter(stamped)
+        assert meta.sticker == "🌻"
+        assert meta.date == "01 Jan"
+        assert body.contains("# Welcome to QuietBlood")
+
+        // Inline #Tag parsing ignores headings and hex colors
+        let tags = extract_hashtags("# Heading\nColor #FF00AA and #Yellow with #Design_2")
+        assert tags.len() == 2
+        assert tags[0] == "Yellow"
+        assert tags[1] == "Design_2"
+    }
+}
+
+

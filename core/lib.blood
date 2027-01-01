@@ -7,6 +7,13 @@ pub enum SortOrder {
 }
 
 @derive(Eq, Show)
+pub struct NoteMeta {
+    pub date: str = ""
+    pub sticker: str = ""
+    pub tags: Vec<str> = []
+}
+
+@derive(Eq, Show)
 pub struct NoteEntry {
     pub path: str
     pub rel_path: str
@@ -17,6 +24,15 @@ pub struct NoteEntry {
     pub word_count: u64 = 0
     pub pinned: bool = false
     pub folder_path: str
+    pub date_label: str = ""
+    pub sticker: str = ""
+    pub threads: Vec<str> = []
+}
+
+@derive(Eq, Show)
+pub struct ThreadGroup {
+    pub name: str
+    pub notes: Vec<NoteEntry>
 }
 
 @derive(Eq, Show)
@@ -61,6 +77,7 @@ pub enum InlineSpan {
     Italic(str)
     Code(str)
     WikiLink(str)
+    Tag(str)
 }
 
 @derive(Copy, Eq, Show)
@@ -104,6 +121,7 @@ pub struct WorkspaceConfig {
     pub roots: Vec<str> = []
     pub pinned: Vec<str> = []
     pub dark: bool = false
+    pub theme_id: str = "paper"
     pub three_col: bool = false
     pub sort_by_modified: bool = false
     pub last_note: str = ""
@@ -386,9 +404,22 @@ pub fn parse_markdown(src: str, note_path: str, root: str) -> Vec<MdBlock> needs
     let code_lang = ""
     let code_body = ""
     let line_no: u64 = 0
+    let lines = src.lines()
 
-    for raw_line in src.lines() {
-        line_no = line_no + 1
+    // Skip optional YAML frontmatter (`--- ... ---`) while keeping 1-based line_no exact
+    let start_idx: u64 = 0
+    if lines.len() >= 3 && lines[0].trim() == "---" {
+        for i in 1..lines.len() {
+            if lines[i].trim() == "---" {
+                start_idx = i + 1
+                break
+            }
+        }
+    }
+
+    for idx in start_idx..lines.len() {
+        let raw_line = lines[idx]
+        line_no = idx + 1
         let trimmed = raw_line.trim()
         if in_code {
             if trimmed.starts_with("```") {
@@ -640,10 +671,12 @@ priv fn scan_dir_inner(root: str, dir: str, pinned: [str], order: SortOrder) -> 
                         std.sys.IoError { .. } => 0
                     }
                     let rel = std.path.relative(root, full)
-                    let title = extract_title(content, entry.name)
-                    let excerpt = extract_excerpt(content, 140)
-                    let words = count_words(content)
+                    let (meta, body) = parse_frontmatter(content)
+                    let title = extract_title(body, entry.name)
+                    let excerpt = extract_excerpt(body, 140)
+                    let words = count_words(body)
                     let pin = is_pinned(pinned, full)
+                    let threads = extract_threads(content)
                     notes.push(NoteEntry {
                         path: full,
                         rel_path: rel,
@@ -654,6 +687,9 @@ priv fn scan_dir_inner(root: str, dir: str, pinned: [str], order: SortOrder) -> 
                         word_count: words,
                         pinned: pin,
                         folder_path: dir.clone(),
+                        date_label: meta.date,
+                        sticker: meta.sticker,
+                        threads,
                     })
                     total = total + 1
                 }
@@ -772,14 +808,249 @@ pub fn seed_sample_notes(root: str) needs { std.sys.Fs } fails { std.sys.IoError
     if !existing.is_empty() {
         return
     }
-    let welcome = "# Welcome to QuietBlood\n\nA fast, calm, local-first Markdown notebook written in **Blood**.\n\n> Every folder in the sidebar is a real folder on your disk.\n\n## Quick Tips\n\n- [x] Press `Cmd+K` or `Cmd+J` for Quick Search & Command Palette\n- [x] Click any folder in the sidebar to open its Folder Page (List or Cards)\n- [ ] Click this checkbox in Preview or Split mode to toggle it on disk\n- [ ] Paste a screenshot with the Image button (`Cmd+Shift+V`) into `.assets/`\n\nJump to [[Roadmap]] or [[Architecture]] by clicking the links below.\n"
+    let welcome = "---\ndate: 01 Jan\nsticker: ✨\ntags: [Yellow, Design]\n---\n# Welcome to QuietBlood\n\nA calm, tactile, local-first notebook written in **Blood** — plain `.md` files with a visual **Overview** of your #Yellow and #Design threads.\n\n> Every folder in the sidebar is a real folder on your disk.\n\n## Quick Tips\n\n- [x] Press `Cmd+K` for Quick Search or click **Overview** to explore Threads\n- [x] Type `/` while writing for instant Heading, To-do, Code, Quote, or Image blocks\n- [ ] Click this checkbox in Preview mode to toggle it on disk\n- [ ] Paste a screenshot (`Cmd+Shift+V`) into `.assets/`\n\nJump to [[Roadmap]] or [[Architecture]] by clicking the links below.\n"
     save_note(std.path.join(root, "Welcome.md"), welcome)?
 
-    let roadmap = "# Roadmap\n\n## Phase 1 — Core MVP\n\n- Multi-folder sidebar with native macOS folder picker\n- Borderless Quiet aesthetic + flush note surface\n- Tabs, Outline drawer, and Command Palette\n\n## Phase 2 — Speed & AI CLI\n\n```sh\nbnote search \"atomic\" ~/QuietBloodNotes\nbnote new ~/QuietBloodNotes/Ideas \"Quick capture\"\n```\n"
+    let yellow_tram = "---\ndate: 31 Dec\nsticker: 🧡\ntags: [Yellow, Noticed]\n---\n# Yellow of the Day\n\nThe number 12 tram in Lisbon. The rest of the street did not stand a chance against that #Yellow coat.\n\nKeep from today: one good pencil, less of everything, and a quiet notebook for #Design notes.\n"
+    save_note(std.path.join(root, "Noticed/Yellow Tram.md"), yellow_tram)?
+
+    let yellow_sun = "---\ndate: 14 Oct\nsticker: 🌻\ntags: [Yellow, Noticed]\n---\n# Sunflowers & Kerning\n\nFound the #Yellow I have been looking for all week. Bakery sign now has kerning — it says BAKE RY.\n\nRelated to [[Yellow of the Day]] and #Design.\n"
+    save_note(std.path.join(root, "Noticed/Sunflowers.md"), yellow_sun)?
+
+    let roadmap = "---\ndate: 27 Nov\nsticker: 🎯\ntags: [Design, Roadmap]\n---\n# Roadmap\n\n## Phase 1 — Tactile Notebook\n\n- Single-page Note UX + `Cmd+Shift+M` Markdown toggle\n- Overview mode with **Pages** and **Threads** graph\n- Margin Peek Cards showing related #Yellow and #Design notes\n\n## Phase 2 — Speed & AI CLI\n\n```sh\nbnote search \"atomic\" ~/QuietBloodNotes\nbnote new ~/QuietBloodNotes/Ideas \"Quick capture\"\n```\n"
     save_note(std.path.join(root, "Ideas/Roadmap.md"), roadmap)?
 
-    let arch = "# Architecture\n\nQuietBlood splits pure folder/markdown logic (`qb_core`) from the GPU UI (`qb_app`) and companion CLI (`qb_cli`).\n\n![Workspace diagram](./.assets/diagram.png)\n\n- Tests swap `std.sys.Fs` with `std.sys.MemFs` at compile time.\n- Moving a note keeps `.assets/` images resolvable.\n"
+    let arch = "---\ndate: 24 Oct\nsticker: 🧠\ntags: [Design, Architecture]\n---\n# Architecture\n\nQuietBlood splits pure folder/markdown logic (`qb_core`) from the GPU UI (`qb_app`) and companion CLI (`qb_cli`).\n\n![Workspace diagram](./.assets/diagram.png)\n\n- Tests swap `std.sys.Fs` with `std.sys.MemFs` at compile time.\n- Moving a note keeps `.assets/` images resolvable. See [[Roadmap]].\n"
     save_note(std.path.join(root, "Projects/Architecture.md"), arch)?
+}
+
+/// Parse optional leading YAML frontmatter (`--- ... ---`).
+/// Returns `(NoteMeta, body_without_frontmatter)`.
+pub fn parse_frontmatter(src: str) -> (NoteMeta, str) {
+    if !src.starts_with("---\n") && !src.starts_with("---\r\n") {
+        return (NoteMeta {}, src.clone())
+    }
+    let lines = src.lines()
+    if lines.len() < 3 {
+        return (NoteMeta {}, src.clone())
+    }
+    let end_idx: Option<u64> = .None
+    for i in 1..lines.len() {
+        if lines[i].trim() == "---" {
+            end_idx = .Some(i)
+            break
+        }
+    }
+    let .Some(close_line) = end_idx else {
+        return (NoteMeta {}, src.clone())
+    }
+
+    let date = ""
+    let sticker = ""
+    let tags: Vec<str> = []
+    for i in 1..close_line {
+        let ln = lines[i].trim()
+        if ln.starts_with("date:") && ln.len() > 5 {
+            date = ln[5..ln.len()].trim()
+        } else if ln.starts_with("sticker:") && ln.len() > 8 {
+            sticker = ln[8..ln.len()].trim()
+        } else if ln.starts_with("tags:") && ln.len() > 5 {
+            let raw = ln[5..ln.len()].trim().replace("[", "").replace("]", "")
+            for part in raw.split(",") {
+                let t = part.trim().replace("#", "")
+                if !t.is_empty() && !tags.contains(t) {
+                    tags.push(move t)
+                }
+            }
+        }
+    }
+
+    let body_lines: Vec<str> = []
+    for i in (close_line + 1)..lines.len() {
+        body_lines.push(lines[i].clone())
+    }
+    let body = std.text.join(body_lines, "\n")
+    (NoteMeta { date, sticker, tags }, body)
+}
+
+/// Update or insert `sticker: <emoji>` inside a note's YAML frontmatter cleanly.
+pub fn set_frontmatter_sticker(src: str, sticker: str) -> str {
+    let (meta, body) = parse_frontmatter(src)
+    let out = "---\n"
+    if !meta.date.is_empty() {
+        out.push("date: ${meta.date}\n")
+    }
+    if !sticker.trim().is_empty() {
+        out.push("sticker: ${sticker.trim()}\n")
+    }
+    if !meta.tags.is_empty() {
+        out.push("tags: [${std.text.join(meta.tags, ", ")}]\n")
+    }
+    out.push("---\n")
+    out.push(body)
+    out
+}
+
+priv fn is_tag_char(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 95u8 || b == 45u8
+}
+
+priv fn is_hex_color(s: str) -> bool {
+    let n = s.len()
+    if n != 3 && n != 6 && n != 8 { return false }
+    let has_digit = false
+    for i in 0..n {
+        let b = s.byte(i)
+        let is_dig = b >= 48u8 && b <= 57u8
+        let is_af = (b >= 65u8 && b <= 70u8) || (b >= 97u8 && b <= 102u8)
+        if !is_dig && !is_af { return false }
+        if is_dig { has_digit = true }
+    }
+    has_digit
+}
+
+/// Extract inline `#Tag` tokens (ignoring headings `# ` and hex colors `#FF00AA`).
+pub fn extract_hashtags(src: str) -> Vec<str> {
+    let tags: Vec<str> = []
+    let in_code = false
+    for raw_line in src.lines() {
+        let trimmed = raw_line.trim()
+        if trimmed.starts_with("```") {
+            in_code = !in_code
+            continue
+        }
+        if in_code { continue }
+        let pos: u64 = 0
+        loop {
+            if pos >= raw_line.len() { break }
+            if raw_line.byte(pos) == 35u8 { // '#'
+                let ok_before = pos == 0 || raw_line.byte(pos - 1) == 32u8 || raw_line.byte(pos - 1) == 9u8 || raw_line.byte(pos - 1) == 40u8
+                if ok_before && pos + 1 < raw_line.len() {
+                    let first = raw_line.byte(pos + 1)
+                    // Must start with ASCII letter so `# Heading` and `#123` are ignored
+                    if (first >= 65u8 && first <= 90u8) || (first >= 97u8 && first <= 122u8) {
+                        let end = pos + 1
+                        loop {
+                            if end >= raw_line.len() || !is_tag_char(raw_line.byte(end)) { break }
+                            end = end + 1
+                        }
+                        let tag = raw_line[pos + 1..end].clone()
+                        if !tag.is_empty() && !is_hex_color(tag) && !tags.contains(tag) {
+                            tags.push(move tag)
+                        }
+                        pos = end
+                        continue
+                    }
+                }
+            }
+            pos = pos + 1
+        }
+    }
+    tags
+}
+
+/// Unified Threads for a note: frontmatter `tags` + inline `#Tag` + `[[Wikilink]]`.
+pub fn extract_threads(src: str) -> Vec<str> {
+    let (meta, body) = parse_frontmatter(src)
+    let out: Vec<str> = []
+    for t in meta.tags {
+        if !out.contains(t) { out.push(t.clone()) }
+    }
+    for t in extract_hashtags(body) {
+        if !out.contains(t) { out.push(t.clone()) }
+    }
+    for l in extract_wikilinks(body) {
+        if !out.contains(l) { out.push(l.clone()) }
+    }
+    out
+}
+
+/// Build the Threads index for Overview -> Threads (`scope_root = .None` means All Notebooks).
+pub fn build_thread_index(trees: [FolderEntry], scope_root: Option<str>) -> Vec<ThreadGroup> {
+    let all_notes: Vec<NoteEntry> = []
+    for tree in trees {
+        let include = match scope_root {
+            .None => true,
+            .Some(r) => tree.path == r,
+        }
+        if include {
+            let flat = flatten_notes(tree)
+            for n in move flat {
+                all_notes.push(move n)
+            }
+        }
+    }
+
+    let names: Vec<str> = []
+    for n in all_notes {
+        for t in n.threads {
+            let already = false
+            for existing in names {
+                if std.text.eq_ignore_ascii_case(existing, t) {
+                    already = true
+                    break
+                }
+            }
+            if !already {
+                names.push(t.clone())
+            }
+        }
+    }
+
+    let groups: Vec<ThreadGroup> = []
+    for name in names {
+        let matched: Vec<NoteEntry> = []
+        for n in all_notes {
+            let has = false
+            for t in n.threads {
+                if std.text.eq_ignore_ascii_case(t, name) {
+                    has = true
+                    break
+                }
+            }
+            if has {
+                matched.push(n.clone())
+            }
+        }
+        if !matched.is_empty() {
+            groups.push(ThreadGroup { name: name.clone(), notes: move matched })
+        }
+    }
+
+    groups.sort_by { (a: ThreadGroup, b: ThreadGroup) -> std.Ordering =>
+        if a.notes.len() != b.notes.len() {
+            b.notes.len().cmp(a.notes.len())
+        } else {
+            std.text.ascii_lower_str(a.name).cmp(std.text.ascii_lower_str(b.name))
+        }
+    }
+    groups
+}
+
+/// Related notes for Margin Peek Cards: notes sharing at least one thread with `active_note` (excluding itself).
+pub fn related_notes_for(trees: [FolderEntry], active_note: str, filter_threads: [str]) -> Vec<NoteEntry> {
+    let out: Vec<NoteEntry> = []
+    if filter_threads.is_empty() { return out }
+    for tree in trees {
+        let flat = flatten_notes(tree)
+        for n in flat {
+            if n.path == active_note { continue }
+            let shares = false
+            for nt in n.threads {
+                for ft in filter_threads {
+                    if std.text.eq_ignore_ascii_case(nt, ft) {
+                        shares = true
+                        break
+                    }
+                }
+                if shares { break }
+            }
+            if shares {
+                out.push(n.clone())
+            }
+        }
+    }
+    out
 }
 
 pub fn all_slash_commands() -> Vec<SlashCommand> {
@@ -819,7 +1090,6 @@ pub fn detect_slash_at(src: str, cursor_byte: u64) -> Option<SlashMatch> {
     let safe_end = src.floor_char_boundary(end)
     if safe_end == 0 { return .None }
 
-    // Walk backward to the start of the current token/line
     let i = safe_end
     let slash_pos: Option<u64> = .None
     loop {
@@ -871,7 +1141,7 @@ pub fn apply_slash_replacement(src: str, m: SlashMatch, replacement: str) -> str
     out
 }
 
-/// Parse inline Markdown spans (`**bold**`, `*italic*`, `` `code` ``, `[[wikilink]]`) for rich Note View.
+/// Parse inline Markdown spans (`**bold**`, `*italic*`, `` `code` ``, `[[wikilink]]`, `#Tag`) for rich Note View.
 pub fn parse_inline_spans(line: str) -> Vec<InlineSpan> {
     let spans: Vec<InlineSpan> = []
     let pos: u64 = 0
@@ -913,6 +1183,22 @@ pub fn parse_inline_spans(line: str) -> Vec<InlineSpan> {
             }
         }
 
+        // Inline #Tag (underlined Thread in Note View)
+        if line.byte(pos) == 35u8 && (pos == 0 || line.byte(pos - 1) == 32u8 || line.byte(pos - 1) == 9u8) && pos + 1 < line.len() {
+            let first = line.byte(pos + 1)
+            if (first >= 65u8 && first <= 90u8) || (first >= 97u8 && first <= 122u8) {
+                let end = pos + 1
+                loop {
+                    if end >= line.len() || !is_tag_char(line.byte(end)) { break }
+                    end = end + 1
+                }
+                if !plain.is_empty() { spans.push(InlineSpan.Plain(plain.clone())); plain = "" }
+                spans.push(InlineSpan.Tag(line[pos + 1..end].clone()))
+                pos = end
+                continue
+            }
+        }
+
         // Italic: *text* (not **)
         if line.byte(pos) == 42u8 && (pos + 1 >= line.len() || line.byte(pos + 1) != 42u8) {
             let end_opt: Option<u64> = try { Option.Some(line.find_from("*", pos + 1)?) } catch { std.NotFound => Option.None }
@@ -924,7 +1210,6 @@ pub fn parse_inline_spans(line: str) -> Vec<InlineSpan> {
             }
         }
 
-        // Advance one UTF-8 character safely
         let dec = std.text.decode_char(line, pos)
         let step = if dec.len > 0 { dec.len } else { 1 }
         plain.push(line[pos..pos + step].clone())
@@ -972,4 +1257,5 @@ pub fn compute_roots_fingerprint(roots: [str]) -> u64 needs { std.sys.Fs } {
     }
     acc
 }
+
 

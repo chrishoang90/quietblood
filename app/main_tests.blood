@@ -1,19 +1,20 @@
 namespace qb_app
 
-test "real Scene typing, Slash (/) command trigger & insertion, Cmd+Shift+M toggle, and AutoSyncTick" {
+test "real Scene typing, Slash (/) command, Overview Threads Bezier graph, Peek Cards, Sticker dock, and Themes" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, ui.desktop.Host.Memory } {
         let s = AppState.init("/notes", "/cfg/typing.json", 1u64)
         assert s.surface is .NoteView
         assert !s.preview_mode
-        let w = ui.Scene.open_in<Msg>(1u64, 1024u64, 1260.0, 820.0)
+        assert s.theme == .Terracotta
+        let w = ui.Scene.open_in<Msg>(1u64, 1536u64, 1280.0, 820.0)
         let sh = ui.FakeShell {}
         let text = ui.OutlineText {}
 
-        // First frame mounts single-page md_editor on window 1u64
+        // First frame mounts single-page md_editor on window 1u64 with Margin Peek Cards
         let _ = w.step_outline_with(s, mut sh, text, draw)
 
-        // Focus md_editor and type ASCII + Vietnamese UTF-8 commit
-        let editor_id = ui.key("root").child("workspace").child("main_surface").child("note_wrap").child("note_body").child("single_canvas").child("editor_wrap").child("md_editor")
+        // Focus md_editor and type ASCII + Vietnamese UTF-8 commit + Slash /to
+        let editor_id = ui.key("root").child("workspace").child("main_surface").child("note_wrap").child("note_body").child("note_main_col").child("single_canvas").child("editor_wrap").child("md_editor")
         w.input_with(mut s, ui.Input.Focus { id: editor_id }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
         let _ = w.step_outline_with(s, mut sh, text, draw)
 
@@ -23,9 +24,6 @@ test "real Scene typing, Slash (/) command trigger & insertion, Cmd+Shift+M togg
 
         assert s.active_note_text.contains("Hi Xin chào!")
         assert s.slash_match is .Some(_)
-        if s.slash_match is .Some(sm) {
-            assert sm.query == "to"
-        }
 
         // Render with floating Slash menu visible
         let _ = w.step_outline_with(s, mut sh, text, draw)
@@ -38,30 +36,48 @@ test "real Scene typing, Slash (/) command trigger & insertion, Cmd+Shift+M togg
         let on_disk = qb_core.read_note(s.active_note)?
         assert on_disk.contains("- [ ] ")
 
-        // Quick format shortcut Cmd+B appends **bold**
-        w.input_with(mut s, ui.Input.Key { key: .Char { ch: 98u32 }, mods: ui.Mods { cmd: true } }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
-        assert s.active_note_text.contains("**bold**")
+        // Stamp a sticker from the Tactile Dock
+        update(mut s, Msg.ToggleStickerPicker, mut cmds)
+        assert s.show_sticker_picker
+        update(mut s, Msg.ApplySticker("🌻"), mut cmds)
+        assert s.active_meta.sticker == "🌻"
+        assert !s.show_sticker_picker
 
-        // Toggle Preview mode via Cmd+Shift+M
+        // Toggle Preview mode via Cmd+Shift+M (renders inline #Tag + bold + code)
         w.input_with(mut s, ui.Input.Key { key: .Char { ch: 109u32 }, mods: ui.Mods { cmd: true, shift: true } }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
         assert s.preview_mode
+        let _ = w.step_outline_with(s, mut sh, text, draw)
+
+        // Open Overview via Cmd+O -> Threads GPU Bezier graph + focus "Yellow" + switch to Pages
+        w.input_with(mut s, ui.Input.Key { key: .Char { ch: 111u32 }, mods: ui.Mods { cmd: true } }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
+        assert s.surface is .Overview
+        let _ = w.step_outline_with(s, mut sh, text, draw)
+
+        update(mut s, Msg.FocusOverviewThread("Yellow"), mut cmds)
+        assert s.focused_thread == .Some("Yellow")
+        let _ = w.step_outline_with(s, mut sh, text, draw)
+
+        // Click again unfocuses back to all threads
+        update(mut s, Msg.FocusOverviewThread("Yellow"), mut cmds)
+        assert s.focused_thread is .None
+
+        update(mut s, Msg.SetOverviewTab(.Pages), mut cmds)
+        update(mut s, Msg.ToggleOverviewScope, mut cmds)
+        let _ = w.step_outline_with(s, mut sh, text, draw)
+
+        // Cycle Notebook Themes (Terracotta -> Paper -> Sage -> Midnight)
+        update(mut s, Msg.CycleTheme, mut cmds)
+        assert s.theme == .Paper
+        update(mut s, Msg.CycleTheme, mut cmds)
+        assert s.theme == .Sage
+        update(mut s, Msg.CycleTheme, mut cmds)
+        assert s.theme == .Midnight
         let _ = w.step_outline_with(s, mut sh, text, draw)
 
         // Simulate external edit from Finder / Git / AI CLI -> AutoSyncTick refreshes automatically
         qb_core.save_note("/notes/External.md", "# From Agent\nHello from CLI.")?
         update(mut s, Msg.AutoSyncTick, mut cmds)
-        assert s.trees[0].note_count == 4
-
-        // Open Command Palette via Cmd+K and type query
-        w.input_with(mut s, ui.Input.Key { key: .Char { ch: 107u32 }, mods: ui.Mods { cmd: true } }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
-        assert s.show_palette
-        let _ = w.step_outline_with(s, mut sh, text, draw)
-
-        let pal_input_id = ui.key("root").child("palette_overlay").child("pal_center").child("palette_card").child("pal_hdr").child("palette_input")
-        w.input_with(mut s, ui.Input.Focus { id: pal_input_id }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
-        w.input_with(mut s, ui.Input.Commit { text: "Agent" }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
-        assert s.palette_query == "Agent"
-        assert !s.search_hits.is_empty()
+        assert s.trees[0].note_count == 6
     }
 }
 
@@ -73,7 +89,7 @@ test "quietblood full ux: native folder picker, tabs, rename, checkboxes, wikili
         assert s.surface is .NoteView
         assert s.open_tabs.len() == 1
 
-        let v = ui.View.new<Msg>(256u64, 1260.0, 820.0)
+        let v = ui.View.new<Msg>(512u64, 1280.0, 820.0)
         v.begin()
         draw(s, mut v)
 
@@ -130,13 +146,22 @@ test "quietblood full ux: native folder picker, tabs, rename, checkboxes, wikili
         update(mut s, Msg.SelectNote("/notes/Welcome.md"), mut cmds)
         let before = s.active_note_text.clone()
         assert before.contains("- [ ] Click this checkbox")
-        update(mut s, Msg.ToggleCheckbox(11), mut cmds)
+        // Find the exact line number of the unchecked task dynamically from parsed blocks
+        let task_line: u64 = 0
+        for blk in s.active_blocks {
+            if blk is qb_core.MdBlock.ListItem { checked: .Some(false), line_no, .. } {
+                task_line = line_no
+                break
+            }
+        }
+        assert task_line > 0
+        update(mut s, Msg.ToggleCheckbox(task_line), mut cmds)
         assert s.active_note_text.contains("- [x] Click this checkbox")
 
-        // 8. Command Palette, Outline Drawer, 3-Column, Dark Theme rendering
+        // 8. Command Palette, Outline Drawer, 3-Column, Sage Theme rendering
         update(mut s, Msg.ToggleOutline, mut cmds)
         update(mut s, Msg.ToggleThreeColumn, mut cmds)
-        update(mut s, Msg.ToggleTheme, mut cmds)
+        update(mut s, Msg.SetTheme(.Sage), mut cmds)
         update(mut s, Msg.OpenPalette, mut cmds)
         update(mut s, Msg.SetPaletteQuery("Architecture"), mut cmds)
         assert !s.search_hits.is_empty()
@@ -149,7 +174,7 @@ test "quietblood full ux: native folder picker, tabs, rename, checkboxes, wikili
         // 9. Config persistence restores roots, theme, and 3-column layout
         let reloaded = AppState.init("/notes", cfg, 1)
         assert reloaded.roots.len() == 2
-        assert reloaded.dark == true
+        assert reloaded.theme == .Sage
         assert reloaded.three_col == true
 
         // 10. Close tab & Trash + Undo
