@@ -28,11 +28,14 @@ pub struct Palette {
     pub active_bg: ui.Color
     pub code_bg: ui.Color
     pub border: ui.Color
+    pub subtle_border: ui.Color
     pub text: ui.Color
     pub muted: ui.Color
     pub accent: ui.Color
     pub accent_soft: ui.Color
     pub danger: ui.Color
+    pub overlay_scrim: ui.Color
+    pub modal_bg: ui.Color
 }
 
 pub fn palette(dark: bool) -> Palette {
@@ -41,30 +44,36 @@ pub fn palette(dark: bool) -> Palette {
             sidebar_bg: ui.Color.from_rgb(0x161618u32, 1.0),
             surface_bg: ui.Color.from_rgb(0x1E1E21u32, 1.0),
             card_bg: ui.Color.from_rgb(0x252529u32, 1.0),
-            hover_bg: ui.Color.from_rgb(0x2A2A2Fu32, 1.0),
-            active_bg: ui.Color.from_rgb(0x2E3545u32, 1.0),
+            hover_bg: ui.Color.from_rgb(0x2B2B30u32, 1.0),
+            active_bg: ui.Color.from_rgb(0x283244u32, 1.0),
             code_bg: ui.Color.from_rgb(0x141417u32, 1.0),
-            border: ui.Color.from_rgb(0x2F2F35u32, 1.0),
-            text: ui.Color.from_rgb(0xEDEDEFu32, 1.0),
-            muted: ui.Color.from_rgb(0x98989Fu32, 1.0),
+            border: ui.Color.from_rgb(0x323238u32, 1.0),
+            subtle_border: ui.Color.from_rgb(0x28282Eu32, 1.0),
+            text: ui.Color.from_rgb(0xECECEEu32, 1.0),
+            muted: ui.Color.from_rgb(0x9898A0u32, 1.0),
             accent: ui.Color.from_rgb(0x60A5FAu32, 1.0),
-            accent_soft: ui.Color.from_rgb(0x1E293Bu32, 1.0),
+            accent_soft: ui.Color.from_rgb(0x1D283Au32, 1.0),
             danger: ui.Color.from_rgb(0xF87171u32, 1.0),
+            overlay_scrim: ui.Color.from_rgb(0x000000u32, 0.48),
+            modal_bg: ui.Color.from_rgb(0x222226u32, 0.96),
         }
     } else {
         Palette {
-            sidebar_bg: ui.Color.from_rgb(0xF3F2EEu32, 1.0),
+            sidebar_bg: ui.Color.from_rgb(0xF5F4F0u32, 1.0),
             surface_bg: ui.Color.from_rgb(0xFFFFFFu32, 1.0),
             card_bg: ui.Color.from_rgb(0xFAF9F6u32, 1.0),
-            hover_bg: ui.Color.from_rgb(0xE8E6E0u32, 1.0),
-            active_bg: ui.Color.from_rgb(0xE4ECF9u32, 1.0),
-            code_bg: ui.Color.from_rgb(0xF5F4F0u32, 1.0),
-            border: ui.Color.from_rgb(0xE5E4DFu32, 1.0),
-            text: ui.Color.from_rgb(0x1C1C1Eu32, 1.0),
+            hover_bg: ui.Color.from_rgb(0xEAE8E2u32, 1.0),
+            active_bg: ui.Color.from_rgb(0xE8F0FEu32, 1.0),
+            code_bg: ui.Color.from_rgb(0xF6F5F1u32, 1.0),
+            border: ui.Color.from_rgb(0xE6E5E0u32, 1.0),
+            subtle_border: ui.Color.from_rgb(0xEFECE6u32, 1.0),
+            text: ui.Color.from_rgb(0x1D1D1Fu32, 1.0),
             muted: ui.Color.from_rgb(0x6E6E73u32, 1.0),
             accent: ui.Color.from_rgb(0x2563EBu32, 1.0),
             accent_soft: ui.Color.from_rgb(0xEFF6FFu32, 1.0),
             danger: ui.Color.from_rgb(0xDC2626u32, 1.0),
+            overlay_scrim: ui.Color.from_rgb(0x1D1D1Fu32, 0.22),
+            modal_bg: ui.Color.from_rgb(0xFFFFFFu32, 0.97),
         }
     }
 }
@@ -72,20 +81,37 @@ pub fn palette(dark: bool) -> Palette {
 pub enum Msg {
     SelectFolder(str)
     SelectNote(str)
+    CloseTab(str)
+    CloseActiveTab
     ToggleFolderCollapse(str)
+    RemoveRootFolder(str)
     ToggleSidebar
     ToggleThreeColumn
+    ToggleOutline
     ToggleTheme
     ToggleSort
     SetEditorMode(EditorMode)
     SetFolderView(FolderViewMode)
-    SetSearch(str)
-    ToggleAddFolderBar
+    OpenPalette
+    CloseOverlays
+    SetPaletteQuery(str)
+    PickFolderNative
     SetAddFolderInput(str)
     ConfirmAddFolder
     SetNewNoteTitle(str)
     CreateNoteInActiveFolder
+    QuickCreateNote
+    ToggleNewSubfolder
+    SetNewSubfolderName(str)
+    ConfirmNewSubfolder
+    ToggleRenameBar
+    SetRenameInput(str)
+    ConfirmRenameNote
     TogglePinActive
+    ToggleCheckbox(u64)
+    OpenWikilink(str)
+    PasteImageFromClipboard
+    RevealActiveInFinder
     EditorChanged(ui.EditorChange)
     SaveActiveNote
     TrashActiveNote
@@ -95,15 +121,18 @@ pub enum Msg {
 }
 
 pub struct AppState {
+    pub config_path: str = ""
     pub roots: Vec<str>
     pub trees: Vec<qb_core.FolderEntry>
     pub collapsed: Vec<str>
     pub pinned: Vec<str>
+    pub open_tabs: Vec<str>
     pub active_root: str = ""
     pub active_folder: str = ""
     pub active_note: str = ""
     pub active_note_text: str = ""
     pub active_blocks: Vec<qb_core.MdBlock>
+    pub active_outline: Vec<qb_core.HeadingItem>
     pub active_wikilinks: Vec<str>
     pub doc: Option<ui.SharedDocument> = .None
     pub editor_owner: Option<ui.authority.Owner> = .None
@@ -116,35 +145,127 @@ pub struct AppState {
     pub sort_order: qb_core.SortOrder = .NameAsc
     pub sidebar_open: bool = true
     pub three_col: bool = false
+    pub show_outline: bool = false
     pub dark: bool = false
-    pub search_query: str = ""
+    pub show_palette: bool = false
+    pub palette_query: str = ""
     pub search_hits: Vec<qb_core.SearchHit>
     pub show_add_folder: bool = false
     pub add_folder_input: str = ""
     pub new_note_title: str = ""
+    pub show_new_subfolder: bool = false
+    pub new_subfolder_name: str = ""
+    pub show_rename: bool = false
+    pub rename_input: str = ""
     pub last_undo: Option<qb_core.FileUndoOp> = .None
-    pub status_msg: str = "Ready — plain .md files on disk"
+    pub status_msg: str = ""
 }
 
-pub fn AppState.init(initial_root: str, win_handle: u64) -> AppState needs { std.sys.Fs } {
-    let _ = try { qb_core.seed_sample_notes(initial_root)? } catch { std.sys.IoError { .. } => {} }
+fn contains_str(xs: [str], target: str) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+fn remove_str(mut xs: Vec<str>, target: str) {
+    let next: Vec<str> = []
+    for x in xs {
+        if x != target {
+            next.push(x.clone())
+        }
+    }
+    xs = move next
+}
+
+fn toggle_str(mut xs: Vec<str>, target: str) {
+    if contains_str(xs.view_of(), target) {
+        remove_str(mut xs, target)
+    } else {
+        xs.push(target.clone())
+    }
+}
+
+fn find_root_for_path(roots: [str], path: str) -> str {
+    for r in roots {
+        if path == r || path.starts_with("$r/") {
+            return r.clone()
+        }
+    }
+    if roots.len() > 0 { roots[0].clone() } else { "." }
+}
+
+fn persist_config(s: AppState) needs { std.sys.Fs } {
+    if s.config_path.is_empty() { return }
+    let cfg = qb_core.WorkspaceConfig {
+        roots: s.roots.clone(),
+        pinned: s.pinned.clone(),
+        dark: s.dark,
+        three_col: s.three_col,
+        sort_by_modified: s.sort_order is .ModifiedDesc,
+        last_note: s.active_note.clone(),
+    }
+    let _ = try { qb_core.save_config(s.config_path, cfg)? } catch { std.sys.IoError { .. } => {} }
+}
+
+pub fn AppState.init(initial_root: str, config_path: str, win_handle: u64) -> AppState needs { std.sys.Fs } {
+    let roots: Vec<str> = []
+    let pinned: Vec<str> = []
+    let dark = false
+    let three_col = false
+    let sort_order = qb_core.SortOrder.NameAsc
+    let last_note = ""
+
+    if !config_path.is_empty() {
+        if qb_core.load_config(config_path) is .Some(cfg) {
+            for r in cfg.roots {
+                if !r.is_empty() && !contains_str(roots.view_of(), r) {
+                    roots.push(r.clone())
+                }
+            }
+            pinned = cfg.pinned
+            dark = cfg.dark
+            three_col = cfg.three_col
+            if cfg.sort_by_modified { sort_order = .ModifiedDesc }
+            last_note = cfg.last_note
+        }
+    }
+
+    if !initial_root.is_empty() && !contains_str(roots.view_of(), initial_root) {
+        roots.push(initial_root.clone())
+    }
+    if roots.is_empty() {
+        roots.push("./QuietBloodNotes")
+    }
+
+    let primary = roots[0].clone()
+    let _ = try { qb_core.seed_sample_notes(primary)? } catch { std.sys.IoError { .. } => {} }
+
     let s = AppState {
-        roots: [initial_root.clone()],
+        config_path: config_path.clone(),
+        roots,
         trees: [],
         collapsed: [],
-        pinned: [],
-        active_root: initial_root.clone(),
-        active_folder: initial_root.clone(),
+        pinned,
+        open_tabs: [],
+        active_root: primary.clone(),
+        active_folder: primary.clone(),
         active_note: "",
         active_note_text: "",
         active_blocks: [],
+        active_outline: [],
         active_wikilinks: [],
         window_handle: win_handle,
+        sort_order,
+        three_col,
+        dark,
         search_hits: [],
     }
     reload_trees(mut s)
-    // Open Welcome.md automatically if present, otherwise stay on Folder Page.
-    if !s.trees.is_empty() && !s.trees[0].notes.is_empty() {
+
+    if !last_note.is_empty() && (std.sys.Fs.exists(last_note) ?? false) {
+        open_note(mut s, last_note)
+    } else if !s.trees.is_empty() && !s.trees[0].notes.is_empty() {
         let first_path = s.trees[0].notes[0].path.clone()
         open_note(mut s, first_path)
     }
@@ -164,18 +285,9 @@ pub fn reload_trees(mut s: AppState) needs { std.sys.Fs } {
         }
     }
     s.trees = move next
-    if !s.search_query.trim().is_empty() {
-        s.search_hits = qb_core.search_folders(s.roots.view_of(), s.search_query) ?? []
+    if !s.palette_query.trim().is_empty() {
+        s.search_hits = qb_core.search_folders(s.roots.view_of(), s.palette_query) ?? []
     }
-}
-
-fn find_root_for_path(roots: [str], path: str) -> str {
-    for r in roots {
-        if path == r || path.starts_with("$r/") {
-            return r.clone()
-        }
-    }
-    if roots.len() > 0 { roots[0].clone() } else { "." }
 }
 
 fn mount_editor_doc(mut s: AppState, text: str) {
@@ -204,20 +316,51 @@ pub fn remount_editor_for_window(mut s: AppState, win_handle: u64) {
     }
 }
 
+fn refresh_parsed_state(mut s: AppState, text: str) needs { std.sys.Fs } {
+    s.active_note_text = text.clone()
+    s.active_blocks = qb_core.parse_markdown(text, s.active_note, s.active_root)
+    s.active_outline = qb_core.extract_outline(text)
+    s.active_wikilinks = qb_core.extract_wikilinks(text)
+}
+
 pub fn open_note(mut s: AppState, path: str) needs { std.sys.Fs } {
     let text = qb_core.read_note(path) ?? ""
     let root = find_root_for_path(s.roots.view_of(), path)
     let folder = try { std.path.parent(path)? } catch { std.NotFound => root.clone() }
-    s.active_root = root.clone()
+    s.active_root = root
     s.active_folder = folder
     s.active_note = path.clone()
-    s.active_note_text = text.clone()
-    s.active_blocks = qb_core.parse_markdown(text, path, root)
-    s.active_wikilinks = qb_core.extract_wikilinks(text)
     s.surface = .NoteView
     s.dirty = false
+    s.show_rename = false
+    s.show_palette = false
+    if !contains_str(s.open_tabs.view_of(), path) {
+        s.open_tabs.push(path.clone())
+    }
+    refresh_parsed_state(mut s, text.clone())
     mount_editor_doc(mut s, text)
-    s.status_msg = "Opened ${qb_core.base_name(path)}"
+    s.status_msg = ""
+    persist_config(s)
+}
+
+fn attach_root_folder(mut s: AppState, folder_path: str) needs { std.sys.Fs } {
+    let candidate = folder_path.trim()
+    if candidate.is_empty() { return }
+    let exists = std.sys.Fs.exists(candidate) ?? false
+    if !exists {
+        let _ = try { std.sys.Fs.make_dir_all(candidate)? } catch { std.sys.IoError { .. } => {} }
+    }
+    if !contains_str(s.roots.view_of(), candidate) {
+        s.roots.push(candidate.clone())
+    }
+    s.active_root = candidate.clone()
+    s.active_folder = candidate.clone()
+    s.surface = .FolderPage
+    s.show_add_folder = false
+    s.add_folder_input = ""
+    reload_trees(mut s)
+    persist_config(s)
+    s.status_msg = "Added ${qb_core.base_name(candidate)}"
 }
 
 fn find_active_folder_entry(s: AppState) -> Option<qb_core.FolderEntry> {
@@ -232,51 +375,75 @@ fn find_active_folder_entry(s: AppState) -> Option<qb_core.FolderEntry> {
     .None
 }
 
-fn contains_str(xs: [str], target: str) -> bool {
-    for x in xs {
-        if x == target { return true }
-    }
-    false
+fn tab_label(path: str) -> str {
+    qb_core.strip_md_ext(qb_core.base_name(path))
 }
 
-fn toggle_str(mut xs: Vec<str>, target: str) {
-    let next: Vec<str> = []
-    let existed = false
-    for x in xs {
-        if x == target {
-            existed = true
-        } else {
-            next.push(x.clone())
-        }
-    }
-    if !existed {
-        next.push(target.clone())
-    }
-    xs = move next
-}
-
-pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Clock } {
+pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Clock, ui.desktop.Host } {
     match move msg {
         Msg.SelectFolder(path) => {
             s.active_folder = path.clone()
             s.active_root = find_root_for_path(s.roots.view_of(), path)
             s.surface = .FolderPage
-            s.status_msg = "Folder: ${qb_core.base_name(path)}"
+            s.show_palette = false
+            s.show_rename = false
         }
         Msg.SelectNote(path) => {
             open_note(mut s, path)
         }
+        Msg.CloseTab(path) => {
+            remove_str(mut s.open_tabs, path)
+            if s.active_note == path {
+                if !s.open_tabs.is_empty() {
+                    let next_path = s.open_tabs[s.open_tabs.len() - 1].clone()
+                    open_note(mut s, next_path)
+                } else {
+                    s.active_note = ""
+                    s.active_note_text = ""
+                    s.active_blocks = []
+                    s.active_outline = []
+                    s.active_wikilinks = []
+                    s.doc = .None
+                    s.editor_owner = .None
+                    s.surface = .FolderPage
+                }
+            }
+        }
+        Msg.CloseActiveTab => {
+            if !s.active_note.is_empty() {
+                let target = s.active_note.clone()
+                update(mut s, Msg.CloseTab(target), mut cmds)
+            }
+        }
         Msg.ToggleFolderCollapse(path) => {
             toggle_str(mut s.collapsed, path)
+        }
+        Msg.RemoveRootFolder(root) => {
+            if s.roots.len() > 1 {
+                remove_str(mut s.roots, root)
+                if s.active_root == root {
+                    s.active_root = s.roots[0].clone()
+                    s.active_folder = s.roots[0].clone()
+                    s.surface = .FolderPage
+                }
+                reload_trees(mut s)
+                persist_config(s)
+                s.status_msg = "Removed folder from sidebar (files kept on disk)"
+            }
         }
         Msg.ToggleSidebar => {
             s.sidebar_open = !s.sidebar_open
         }
         Msg.ToggleThreeColumn => {
             s.three_col = !s.three_col
+            persist_config(s)
+        }
+        Msg.ToggleOutline => {
+            s.show_outline = !s.show_outline
         }
         Msg.ToggleTheme => {
             s.dark = !s.dark
+            persist_config(s)
         }
         Msg.ToggleSort => {
             s.sort_order = match s.sort_order {
@@ -284,6 +451,7 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                 .ModifiedDesc => .NameAsc,
             }
             reload_trees(mut s)
+            persist_config(s)
         }
         Msg.SetEditorMode(mode) => {
             s.editor_mode = mode
@@ -291,38 +459,60 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
         Msg.SetFolderView(mode) => {
             s.folder_view = mode
         }
-        Msg.SetSearch(q) => {
-            s.search_query = q.clone()
+        Msg.OpenPalette => {
+            s.show_palette = !s.show_palette
+            if s.show_palette {
+                s.palette_query = ""
+                s.search_hits = []
+                cmds.focus(ui.key("root").child("palette_overlay").child("palette_card").child("palette_input"))
+            }
+        }
+        Msg.CloseOverlays => {
+            s.show_palette = false
+            s.show_rename = false
+            s.show_add_folder = false
+            s.show_new_subfolder = false
+        }
+        Msg.SetPaletteQuery(q) => {
+            s.palette_query = q.clone()
             if q.trim().is_empty() {
                 s.search_hits = []
             } else {
                 s.search_hits = qb_core.search_folders(s.roots.view_of(), q) ?? []
             }
         }
-        Msg.ToggleAddFolderBar => {
-            s.show_add_folder = !s.show_add_folder
+        Msg.PickFolderNative => {
+            s.show_palette = false
+            let opts = ui.desktop.OpenFileOptions {
+                title: .Some("Choose a Notes Folder"),
+                prompt: .Some("Add Folder"),
+                directory: if s.active_root.is_empty() { .None } else { .Some(s.active_root.clone()) },
+                can_choose_files: false,
+                can_choose_directories: true,
+                allows_multiple: false,
+            }
+            let picked: Option<Vec<str>> = try {
+                ui.desktop.open_files(opts)?
+            } catch {
+                ui.desktop.Error.Unsupported => {
+                    // Fallback on headless Linux where native folder dialog is unavailable
+                    s.show_add_folder = !s.show_add_folder
+                    Option.None
+                }
+                _ => Option.None
+            }
+            if move picked is .Some(paths) {
+                for p in paths {
+                    attach_root_folder(mut s, p)
+                }
+            }
         }
         Msg.SetAddFolderInput(p) => {
             s.add_folder_input = p
         }
         Msg.ConfirmAddFolder => {
-            let candidate = s.add_folder_input.trim()
-            if !candidate.is_empty() {
-                let exists = std.sys.Fs.exists(candidate) ?? false
-                if !exists {
-                    let _ = try { std.sys.Fs.make_dir_all(candidate)? } catch { std.sys.IoError { .. } => {} }
-                }
-                if !contains_str(s.roots.view_of(), candidate) {
-                    s.roots.push(candidate.clone())
-                }
-                s.active_root = candidate.clone()
-                s.active_folder = candidate.clone()
-                s.surface = .FolderPage
-                s.add_folder_input = ""
-                s.show_add_folder = false
-                reload_trees(mut s)
-                s.status_msg = "Added folder: $candidate"
-            }
+            let p = s.add_folder_input.clone()
+            attach_root_folder(mut s, p)
         }
         Msg.SetNewNoteTitle(title) => {
             s.new_note_title = title
@@ -346,7 +536,77 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                 s.editor_mode = .Split
                 s.status_msg = "Created ${qb_core.base_name(s.active_note)}"
             } else {
-                s.status_msg = "Failed to create note"
+                s.status_msg = "Could not create note"
+            }
+        }
+        Msg.QuickCreateNote => {
+            s.show_palette = false
+            s.new_note_title = ""
+            update(mut s, Msg.CreateNoteInActiveFolder, mut cmds)
+        }
+        Msg.ToggleNewSubfolder => {
+            s.show_new_subfolder = !s.show_new_subfolder
+            s.new_subfolder_name = ""
+        }
+        Msg.SetNewSubfolderName(name) => {
+            s.new_subfolder_name = name
+        }
+        Msg.ConfirmNewSubfolder => {
+            let name = s.new_subfolder_name.trim()
+            if !name.is_empty() && !s.active_folder.is_empty() {
+                let created: Option<str> = try {
+                    Option.Some(qb_core.create_folder(s.active_folder, name)?)
+                } catch {
+                    std.sys.IoError { .. } => Option.None
+                }
+                if move created is .Some(dir_path) {
+                    s.show_new_subfolder = false
+                    s.new_subfolder_name = ""
+                    reload_trees(mut s)
+                    s.active_folder = dir_path
+                    s.surface = .FolderPage
+                    s.status_msg = "Created folder"
+                }
+            }
+        }
+        Msg.ToggleRenameBar => {
+            if !s.active_note.is_empty() {
+                s.show_rename = !s.show_rename
+                if s.show_rename {
+                    s.rename_input = tab_label(s.active_note)
+                }
+            }
+        }
+        Msg.SetRenameInput(name) => {
+            s.rename_input = name
+        }
+        Msg.ConfirmRenameNote => {
+            let new_name = s.rename_input.trim()
+            if !s.active_note.is_empty() && !new_name.is_empty() {
+                let old_path = s.active_note.clone()
+                let res: Option<(str, qb_core.FileUndoOp)> = try {
+                    Option.Some(qb_core.rename_note(old_path, new_name)?)
+                } catch {
+                    std.sys.IoError { .. } => Option.None
+                }
+                if move res is .Some((new_path, op)) {
+                    s.last_undo = .Some(move op)
+                    // Update tabs & pins to point to the renamed path
+                    let next_tabs: Vec<str> = []
+                    for t in s.open_tabs {
+                        next_tabs.push(if t == old_path { new_path.clone() } else { t.clone() })
+                    }
+                    s.open_tabs = move next_tabs
+                    if contains_str(s.pinned.view_of(), old_path) {
+                        remove_str(mut s.pinned, old_path)
+                        s.pinned.push(new_path.clone())
+                    }
+                    s.active_note = new_path
+                    s.show_rename = false
+                    reload_trees(mut s)
+                    persist_config(s)
+                    s.status_msg = "Renamed note"
+                }
             }
         }
         Msg.TogglePinActive => {
@@ -354,6 +614,83 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                 let path = s.active_note.clone()
                 toggle_str(mut s.pinned, path)
                 reload_trees(mut s)
+                persist_config(s)
+            }
+        }
+        Msg.ToggleCheckbox(line_no) => {
+            if !s.active_note.is_empty() {
+                let updated = qb_core.toggle_checkbox_at_line(s.active_note_text, line_no)
+                if updated != s.active_note_text {
+                    let ok = try {
+                        qb_core.save_note(s.active_note, updated)?
+                        true
+                    } catch {
+                        std.sys.IoError { .. } => false
+                    }
+                    if ok {
+                        refresh_parsed_state(mut s, updated.clone())
+                        mount_editor_doc(mut s, updated)
+                        s.dirty = false
+                        reload_trees(mut s)
+                    }
+                }
+            }
+        }
+        Msg.OpenWikilink(target) => {
+            if qb_core.resolve_wikilink(s.trees.view_of(), target) is .Some(found_path) {
+                open_note(mut s, found_path)
+            } else {
+                // Create the linked note in the current folder so wikilinks always work
+                let created: Option<str> = try {
+                    Option.Some(qb_core.create_note(s.active_folder, target, "")?)
+                } catch {
+                    std.sys.IoError { .. } => Option.None
+                }
+                if move created is .Some(path) {
+                    reload_trees(mut s)
+                    open_note(mut s, path)
+                    s.status_msg = "Created [[$target]]"
+                }
+            }
+        }
+        Msg.PasteImageFromClipboard => {
+            if !s.active_note.is_empty() {
+                let png_opt: Option<Vec<u8>> = try {
+                    ui.desktop.clipboard_read_png()?
+                } catch {
+                    _ => Option.None
+                }
+                if move png_opt is .Some(png_bytes) {
+                    let line_res: Option<str> = try {
+                        Option.Some(qb_core.save_pasted_png(s.active_root, s.active_note, png_bytes.view_of())?)
+                    } catch {
+                        std.sys.IoError { .. } => Option.None
+                    }
+                    if move line_res is .Some(md_img) {
+                        let next_txt = s.active_note_text.clone()
+                        if !next_txt.ends_with("\n") && !next_txt.is_empty() {
+                            next_txt.push("\n")
+                        }
+                        next_txt.push("\n$md_img\n")
+                        let _ = try { qb_core.save_note(s.active_note, next_txt)? } catch { std.sys.IoError { .. } => {} }
+                        refresh_parsed_state(mut s, next_txt.clone())
+                        mount_editor_doc(mut s, next_txt)
+                        s.dirty = false
+                        s.status_msg = "Saved image to .assets/"
+                    }
+                } else {
+                    s.status_msg = "No PNG image in clipboard"
+                }
+            }
+        }
+        Msg.RevealActiveInFinder => {
+            let target = if s.surface is .NoteView && !s.active_note.is_empty() {
+                s.active_note.clone()
+            } else {
+                s.active_folder.clone()
+            }
+            if !target.is_empty() {
+                let _ = try { ui.desktop.reveal_file(target)? } catch { _ => {} }
             }
         }
         Msg.EditorChanged(change) => {
@@ -362,11 +699,8 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                 let delta = d.apply_change(change)
                 if delta.is_some() {
                     let latest = d.text().to_owned()
-                    s.active_note_text = latest.clone()
-                    s.active_blocks = qb_core.parse_markdown(latest, s.active_note, s.active_root)
-                    s.active_wikilinks = qb_core.extract_wikilinks(latest)
+                    refresh_parsed_state(mut s, latest.clone())
                     s.dirty = true
-                    // Auto-save atomically to keep plain files always up to date.
                     let saved = try {
                         qb_core.save_note(s.active_note, latest)?
                         true
@@ -375,7 +709,6 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                     }
                     if saved {
                         s.dirty = false
-                        s.status_msg = "Saved"
                     }
                 }
                 s.doc = .Some(move d)
@@ -392,9 +725,7 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                 if ok {
                     s.dirty = false
                     reload_trees(mut s)
-                    s.status_msg = "Saved ${qb_core.base_name(s.active_note)}"
-                } else {
-                    s.status_msg = "Save failed"
+                    s.status_msg = "Saved"
                 }
             }
         }
@@ -409,14 +740,16 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                 }
                 if move trashed is .Some(op) {
                     s.last_undo = .Some(move op)
+                    remove_str(mut s.open_tabs, note)
                     s.active_note = ""
                     s.active_note_text = ""
                     s.active_blocks = []
+                    s.active_outline = []
                     s.doc = .None
                     s.editor_owner = .None
                     s.surface = .FolderPage
                     reload_trees(mut s)
-                    s.status_msg = "Moved to .trash (Undo available)"
+                    s.status_msg = "Moved to .trash"
                 }
             }
         }
@@ -431,19 +764,30 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
                 }
                 if ok {
                     reload_trees(mut s)
-                    s.status_msg = "Restored previous file operation"
-                } else {
-                    s.status_msg = "Undo failed"
+                    s.status_msg = "Restored"
                 }
             }
         }
         Msg.ReloadFolders => {
             reload_trees(mut s)
-            s.status_msg = "Refreshed folders"
+            s.status_msg = "Refreshed"
         }
         Msg.Quit => {
             cmds.quit()
         }
+    }
+}
+
+fn icon_btn(mut v: ui.View<Msg>, key: str, symbol: str, tint: ui.Color, hover: ui.Color, active_bg: Option<ui.Color>, move msg: Msg) {
+    let st = v.style(ui.Style {
+        bg: active_bg,
+        hover_bg: .Some(hover),
+        radius: 6.0,
+        pad: ui.Insets.all(5.0),
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center, style: st }) { mut v =>
+        v.on_click(move msg)
+        v.system_symbol("ic", symbol, 15.0, 13.0, 1u8, ui.IconTint.Color { color: tint })
     }
 }
 
@@ -455,15 +799,8 @@ fn draw_folder_tree(s: AppState, folder: qb_core.FolderEntry, depth: u64, pal: P
     let row_st = v.style(ui.Style {
         bg: if is_selected { .Some(pal.active_bg) } else { .None },
         hover_bg: .Some(pal.hover_bg),
-        radius: 6.0,
+        radius: 7.0,
         pad: ui.Insets { left: indent, top: 5.0, right: 8.0, bottom: 5.0, specified: true },
-    })
-    let fold_btn_st = v.style(ui.Style {
-        color: .Some(pal.muted),
-        font: ui.Font.sized(11.0, ui.FACE_MONO),
-        pad: ui.Insets.xy(4.0, 2.0),
-        radius: 4.0,
-        hover_bg: .Some(pal.hover_bg),
     })
     let name_st = v.style(ui.Style {
         color: .Some(if is_selected { pal.accent } else { pal.text }),
@@ -473,36 +810,53 @@ fn draw_folder_tree(s: AppState, folder: qb_core.FolderEntry, depth: u64, pal: P
         color: .Some(pal.muted),
         font: ui.Font.sized(11.0, ui.FACE_REGULAR),
     })
+    let chev_st = v.style(ui.Style {
+        hover_bg: .Some(pal.hover_bg),
+        radius: 4.0,
+        pad: ui.Insets.all(2.0),
+    })
 
-    let fkey = "dir_${folder.path}"
-    v.row(fkey, ui.Box { gap: 4.0, align: .Center, justify: .SpaceBetween, style: row_st }) { mut v =>
+    v.row("dir_${folder.path}", ui.Box { gap: 4.0, align: .Center, justify: .SpaceBetween, style: row_st }) { mut v =>
         v.on_click(Msg.SelectFolder(folder.path.clone()))
-        v.row("lhs", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
-            let glyph = if is_collapsed { ">" } else { "v" }
-            v.button_styled("tog", glyph, fold_btn_st, Msg.ToggleFolderCollapse(folder.path.clone()))
+        v.row("lhs", ui.Box { w: .Hug, gap: 5.0, align: .Center }) { mut v =>
+            v.row("tog", ui.Box { w: .Hug, h: .Hug, align: .Center, style: chev_st }) { mut v =>
+                v.on_click(Msg.ToggleFolderCollapse(folder.path.clone()))
+                let chev = if is_collapsed { "chevron.right" } else { "chevron.down" }
+                v.system_symbol("ch", chev, 12.0, 10.0, 1u8, ui.IconTint.Color { color: pal.muted })
+            }
+            let f_icon = if depth == 0 { "folder.fill" } else { "folder" }
+            let f_tint = if is_selected { pal.accent } else { pal.muted }
+            v.system_symbol("fi", f_icon, 14.0, 12.5, 0u8, ui.IconTint.Color { color: f_tint })
             v.text("name", folder.name, name_st)
         }
-        v.text("cnt", "${folder.note_count}", count_st)
+        v.row("rhs", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+            v.text("cnt", "${folder.note_count}", count_st)
+            if depth == 0 && s.roots.len() > 1 {
+                icon_btn(mut v, "rm", "xmark", pal.muted, pal.hover_bg, .None, Msg.RemoveRootFolder(folder.path.clone()))
+            }
+        }
     }
 
     if !is_collapsed {
-        let note_indent = indent + 16.0
+        let note_indent = indent + 18.0
         for note in folder.notes {
             let active_n = s.surface is .NoteView && s.active_note == note.path
             let n_st = v.style(ui.Style {
                 bg: if active_n { .Some(pal.active_bg) } else { .None },
                 hover_bg: .Some(pal.hover_bg),
-                radius: 6.0,
-                pad: ui.Insets { left: note_indent, top: 4.0, right: 8.0, bottom: 4.0, specified: true },
+                radius: 7.0,
+                pad: ui.Insets { left: note_indent, top: 4.5, right: 8.0, bottom: 4.5, specified: true },
             })
             let nt_st = v.style(ui.Style {
                 color: .Some(if active_n { pal.accent } else { pal.text }),
                 font: ui.Font.sized(13.0, if active_n { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }),
             })
-            let prefix = if note.pinned { "* " } else { "" }
-            v.row("note_${note.path}", ui.Box { align: .Center, style: n_st }) { mut v =>
+            v.row("note_${note.path}", ui.Box { gap: 6.0, align: .Center, style: n_st }) { mut v =>
                 v.on_click(Msg.SelectNote(note.path.clone()))
-                v.text("t", "${prefix}${note.title}", nt_st)
+                let ic = if note.pinned { "pin.fill" } else { "doc.text" }
+                let ic_col = if note.pinned || active_n { pal.accent } else { pal.muted }
+                v.system_symbol("ni", ic, 13.0, 11.5, 0u8, ui.IconTint.Color { color: ic_col })
+                v.text("t", note.title, nt_st)
             }
         }
         for sub in folder.subfolders {
@@ -512,21 +866,29 @@ fn draw_folder_tree(s: AppState, folder: qb_core.FolderEntry, depth: u64, pal: P
 }
 
 fn draw_sidebar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
-    // quiet-md principle: sidebar sits directly on the window background without panel/border/shadow.
+    // quiet-md principle: sidebar sits directly on the window background without panel, border or shadow.
     let sb_st = v.style(ui.Style {
         bg: .Some(pal.sidebar_bg),
-        pad: ui.Insets { left: 10.0, top: 14.0, right: 10.0, bottom: 12.0, specified: true },
+        pad: ui.Insets { left: 10.0, top: 38.0, right: 10.0, bottom: 10.0, specified: true },
     })
-    let title_st = v.style(ui.Style {
-        color: .Some(pal.text),
-        font: ui.Font.sized(14.0, ui.FACE_BOLD),
+    let search_pill_st = v.style(ui.Style {
+        bg: .Some(pal.hover_bg),
+        hover_bg: .Some(pal.active_bg),
+        radius: 8.0,
+        pad: ui.Insets.xy(10.0, 6.5),
     })
-    let small_btn = v.style(ui.Style {
+    let muted_12 = v.style(ui.Style {
         color: .Some(pal.muted),
-        hover_bg: .Some(pal.hover_bg),
-        radius: 6.0,
-        pad: ui.Insets.xy(7.0, 4.0),
         font: ui.Font.sized(12.0, ui.FACE_REGULAR),
+    })
+    let kbd_st = v.style(ui.Style {
+        color: .Some(pal.muted),
+        font: ui.Font.sized(10.5, ui.FACE_MONO),
+    })
+    let section_st = v.style(ui.Style {
+        color: .Some(pal.muted),
+        font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD),
+        pad: ui.Insets { left: 8.0, top: 6.0, right: 8.0, bottom: 2.0, specified: true },
     })
     let input_st = v.style(ui.Style {
         bg: .Some(pal.surface_bg),
@@ -537,30 +899,33 @@ fn draw_sidebar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
         pad: ui.Insets.xy(8.0, 6.0),
         font: ui.Font.sized(12.5, ui.FACE_REGULAR),
     })
-    let section_st = v.style(ui.Style {
-        color: .Some(pal.muted),
-        font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD),
-        pad: ui.Insets { left: 8.0, top: 8.0, right: 8.0, bottom: 2.0, specified: true },
-    })
 
-    v.col("sidebar", ui.Box { w: .Fixed(242.0), h: .Fill, gap: 8.0, style: sb_st }) { mut v =>
-        v.row("sb_head", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
-            v.text("brand", "QuietBlood", title_st)
-            v.row("sb_acts", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
-                let sort_lbl = match s.sort_order { .NameAsc => "A-Z", .ModifiedDesc => "New" }
-                v.button_styled("sort_btn", sort_lbl, small_btn, Msg.ToggleSort)
-                v.button_styled("add_dir_btn", "+Dir", small_btn, Msg.ToggleAddFolderBar)
+    v.col("sidebar", ui.Box { w: .Fixed(248.0), h: .Fill, gap: 8.0, style: sb_st }) { mut v =>
+        // Top sidebar actions (sits right beneath macOS traffic lights)
+        v.row("sb_top", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+            v.row("sb_left", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
+                icon_btn(mut v, "add_dir", "folder.badge.plus", pal.text, pal.hover_bg, .None, Msg.PickFolderNative)
+                icon_btn(mut v, "sort_btn", "arrow.up.arrow.down", pal.muted, pal.hover_bg, .None, Msg.ToggleSort)
+                icon_btn(mut v, "new_btn", "square.and.pencil", pal.text, pal.hover_bg, .None, Msg.QuickCreateNote)
+            }
+            v.row("sb_right", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
+                icon_btn(mut v, "col3_btn", "rectangle.split.3x1", if s.three_col { pal.accent } else { pal.muted }, pal.hover_bg, if s.three_col { .Some(pal.active_bg) } else { .None }, Msg.ToggleThreeColumn)
+                icon_btn(mut v, "theme_btn", if s.dark { "sun.max" } else { "moon" }, pal.muted, pal.hover_bg, .None, Msg.ToggleTheme)
+                icon_btn(mut v, "hide_sb", "sidebar.left", pal.muted, pal.hover_bg, .None, Msg.ToggleSidebar)
             }
         }
 
-        v.field(
-            "search_field",
-            "Search notes...",
-            s.search_query,
-            ui.FieldSpec { w: .Fill, h: .Fixed(30.0), style: input_st },
-            |move txt| Msg.SetSearch(move txt),
-        )
+        // Quick Search trigger pill (opens Cmd+K / Cmd+J modal like quiet-md)
+        v.row("search_trigger", ui.Box { align: .Center, justify: .SpaceBetween, style: search_pill_st }) { mut v =>
+            v.on_click(Msg.OpenPalette)
+            v.row("st_l", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                v.system_symbol("mag", "magnifyingglass", 13.0, 12.0, 0u8, ui.IconTint.Color { color: pal.muted })
+                v.text("ph", "Search notes...", muted_12)
+            }
+            v.text("kbd", "Cmd K", kbd_st)
+        }
 
+        // Fallback path input when native OS folder picker is unavailable (e.g. headless Linux)
         if s.show_add_folder {
             v.col("add_dir_box", ui.Box { gap: 6.0 }) { mut v =>
                 v.field(
@@ -582,52 +947,40 @@ fn draw_sidebar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
         }
 
         v.scroll("sb_scroll", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>
-            if !s.search_query.trim().is_empty() {
-                v.text("sr_hdr", "SEARCH RESULTS (${s.search_hits.len()})", section_st)
-                for hit in s.search_hits {
-                    let hit_st = v.style(ui.Style {
-                        hover_bg: .Some(pal.hover_bg),
-                        radius: 6.0,
-                        pad: ui.Insets.xy(8.0, 6.0),
-                    })
-                    let ht_st = v.style(ui.Style {
-                        color: .Some(pal.text),
-                        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD),
-                    })
-                    let hs_st = v.style(ui.Style {
-                        color: .Some(pal.muted),
-                        font: ui.Font.sized(11.5, ui.FACE_REGULAR),
-                    })
-                    v.col("hit_${hit.path}_${hit.line_no}", ui.Box { gap: 2.0, style: hit_st }) { mut v =>
-                        v.on_click(Msg.SelectNote(hit.path.clone()))
-                        v.text("ht", hit.title, ht_st)
-                        v.text("hs", hit.snippet, hs_st)
-                    }
-                }
-            } else {
-                v.text("fld_hdr", "FOLDERS", section_st)
-                for tree in s.trees {
-                    draw_folder_tree(s, tree, 0, pal, mut v)
-                }
+            v.text("fld_hdr", "FOLDERS", section_st)
+            for tree in s.trees {
+                draw_folder_tree(s, tree, 0, pal, mut v)
             }
         }
 
-        let foot_st = v.style(ui.Style {
-            color: .Some(pal.muted),
-            font: ui.Font.sized(11.0, ui.FACE_REGULAR),
-        })
-        v.text("sb_status", s.status_msg, foot_st)
+        if s.last_undo.is_some() || !s.status_msg.is_empty() {
+            v.row("sb_foot", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(6.0, 2.0) }) { mut v =>
+                v.text("st", if s.status_msg.is_empty() { "Ready" } else { s.status_msg }, muted_12)
+                if s.last_undo.is_some() {
+                    let undo_st = v.style(ui.Style {
+                        bg: .Some(pal.active_bg),
+                        color: .Some(pal.accent),
+                        radius: 5.0,
+                        pad: ui.Insets.xy(7.0, 3.0),
+                        font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD),
+                    })
+                    v.button_styled("undo_btn", "Undo", undo_st, Msg.UndoLastFileOp)
+                }
+            }
+        }
     }
 }
 
 fn draw_middle_list(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
     let col_st = v.style(ui.Style {
         bg: .Some(pal.card_bg),
-        border: .Some(pal.border),
-        border_w: 1.0,
-        pad: ui.Insets.all(10.0),
+        pad: ui.Insets { left: 10.0, top: 38.0, right: 10.0, bottom: 10.0, specified: true },
     })
     let hdr_st = v.style(ui.Style {
+        color: .Some(pal.text),
+        font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD),
+    })
+    let title_st = v.style(ui.Style {
         color: .Some(pal.text),
         font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD),
     })
@@ -636,9 +989,12 @@ fn draw_middle_list(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
         font: ui.Font.sized(11.5, ui.FACE_REGULAR),
     })
 
-    v.col("mid_col", ui.Box { w: .Fixed(250.0), h: .Fill, gap: 8.0, style: col_st }) { mut v =>
+    v.col("mid_col", ui.Box { w: .Fixed(246.0), h: .Fill, gap: 8.0, style: col_st }) { mut v =>
         if find_active_folder_entry(s) is .Some(folder) {
-            v.text("mid_title", "${folder.name} (${folder.notes.len()})", hdr_st)
+            v.row("mid_hdr", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+                v.text("mid_title", folder.name, hdr_st)
+                v.text("mid_cnt", "${folder.notes.len()}", sub_st)
+            }
             v.scroll("mid_scroll", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
                 for note in folder.notes {
                     let active_n = s.active_note == note.path
@@ -650,7 +1006,7 @@ fn draw_middle_list(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
                     })
                     v.col("mid_${note.path}", ui.Box { gap: 4.0, style: item_st }) { mut v =>
                         v.on_click(Msg.SelectNote(note.path.clone()))
-                        v.text("t", note.title, hdr_st)
+                        v.text("t", note.title, title_st)
                         if !note.excerpt.is_empty() {
                             v.text("ex", note.excerpt, sub_st)
                         }
@@ -662,32 +1018,80 @@ fn draw_middle_list(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
     }
 }
 
+fn draw_tabs_bar(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
+    let bar_st = v.style(ui.Style {
+        pad: ui.Insets { left: 12.0, top: 8.0, right: 12.0, bottom: 0.0, specified: true },
+    })
+    let border_st = v.style(ui.Style { bg: .Some(pal.subtle_border) })
+
+    v.col("tabs_wrap", ui.Box { gap: 6.0 }) { mut v =>
+        v.row("tabs_row", ui.Box { align: .Center, justify: .SpaceBetween, gap: 8.0, style: bar_st }) { mut v =>
+            v.row("tabs_lhs", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                if !s.sidebar_open {
+                    icon_btn(mut v, "open_sb", "sidebar.left", pal.text, pal.hover_bg, .None, Msg.ToggleSidebar)
+                    icon_btn(mut v, "open_pal", "magnifyingglass", pal.muted, pal.hover_bg, .None, Msg.OpenPalette)
+                }
+                for path in s.open_tabs {
+                    let is_act = s.surface is .NoteView && s.active_note == path
+                    let t_st = v.style(ui.Style {
+                        bg: if is_act { .Some(pal.card_bg) } else { .None },
+                        hover_bg: .Some(pal.hover_bg),
+                        border: if is_act { .Some(pal.border) } else { .None },
+                        border_w: if is_act { 1.0 } else { 0.0 },
+                        radius: 7.0,
+                        pad: ui.Insets { left: 10.0, top: 5.0, right: 6.0, bottom: 5.0, specified: true },
+                    })
+                    let lbl_st = v.style(ui.Style {
+                        color: .Some(if is_act { pal.text } else { pal.muted }),
+                        font: ui.Font.sized(12.0, if is_act { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }),
+                    })
+                    v.row("tab_$path", ui.Box { w: .Hug, gap: 6.0, align: .Center, style: t_st }) { mut v =>
+                        v.on_click(Msg.SelectNote(path.clone()))
+                        let dot = if is_act && s.dirty { " •" } else { "" }
+                        v.text("lbl", "${tab_label(path)}$dot", lbl_st)
+                        icon_btn(mut v, "x", "xmark", pal.muted, pal.hover_bg, .None, Msg.CloseTab(path.clone()))
+                    }
+                }
+            }
+            v.row("tabs_rhs", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
+                icon_btn(mut v, "ref", "arrow.clockwise", pal.muted, pal.hover_bg, .None, Msg.ReloadFolders)
+                icon_btn(mut v, "finder", "arrow.up.forward.app", pal.muted, pal.hover_bg, .None, Msg.RevealActiveInFinder)
+            }
+        }
+        v.rect("tabs_rule", ui.Box { w: .Fill, h: .Fixed(1.0), style: border_st })
+    }
+}
+
 fn draw_markdown_blocks(blocks: [qb_core.MdBlock], pal: Palette, mut v: ui.View<Msg>) {
     let h1_st = v.style(ui.Style {
         color: .Some(pal.text),
-        font: ui.Font.sized(24.0, ui.FACE_BOLD),
-        pad: ui.Insets { left: 0.0, top: 6.0, right: 0.0, bottom: 4.0, specified: true },
+        font: ui.Font.sized(26.0, ui.FACE_BOLD),
+        pad: ui.Insets { left: 0.0, top: 8.0, right: 0.0, bottom: 4.0, specified: true },
     })
     let h2_st = v.style(ui.Style {
         color: .Some(pal.text),
-        font: ui.Font.sized(19.0, ui.FACE_SEMIBOLD),
-        pad: ui.Insets { left: 0.0, top: 10.0, right: 0.0, bottom: 2.0, specified: true },
+        font: ui.Font.sized(20.0, ui.FACE_SEMIBOLD),
+        pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 2.0, specified: true },
     })
     let h3_st = v.style(ui.Style {
         color: .Some(pal.text),
-        font: ui.Font.sized(16.0, ui.FACE_SEMIBOLD),
-        pad: ui.Insets { left: 0.0, top: 8.0, right: 0.0, bottom: 2.0, specified: true },
+        font: ui.Font.sized(16.5, ui.FACE_SEMIBOLD),
+        pad: ui.Insets { left: 0.0, top: 10.0, right: 0.0, bottom: 2.0, specified: true },
     })
     let body_st = v.style(ui.Style {
         color: .Some(pal.text),
-        font: ui.Font.sized(15.0, ui.FACE_REGULAR),
+        font: ui.Font.sized(15.5, ui.FACE_REGULAR),
+    })
+    let done_st = v.style(ui.Style {
+        color: .Some(pal.muted),
+        font: ui.Font.sized(15.5, ui.FACE_REGULAR),
     })
     let quote_box_st = v.style(ui.Style {
         bg: .Some(pal.card_bg),
         border: .Some(pal.accent),
         border_w: 2.0,
         radius: 6.0,
-        pad: ui.Insets.xy(12.0, 8.0),
+        pad: ui.Insets.xy(14.0, 10.0),
     })
     let quote_txt_st = v.style(ui.Style {
         color: .Some(pal.muted),
@@ -698,15 +1102,13 @@ fn draw_markdown_blocks(blocks: [qb_core.MdBlock], pal: Palette, mut v: ui.View<
         border: .Some(pal.border),
         border_w: 1.0,
         radius: 8.0,
-        pad: ui.Insets.all(12.0),
+        pad: ui.Insets.all(14.0),
     })
     let code_txt_st = v.style(ui.Style {
         color: .Some(pal.text),
         font: ui.Font.sized(13.0, ui.FACE_MONO),
     })
-    let rule_st = v.style(ui.Style {
-        bg: .Some(pal.border),
-    })
+    let rule_st = v.style(ui.Style { bg: .Some(pal.border) })
     let img_box_st = v.style(ui.Style {
         bg: .Some(pal.accent_soft),
         border: .Some(pal.border),
@@ -716,13 +1118,18 @@ fn draw_markdown_blocks(blocks: [qb_core.MdBlock], pal: Palette, mut v: ui.View<
     })
     let img_txt_st = v.style(ui.Style {
         color: .Some(pal.accent),
-        font: ui.Font.sized(13.0, ui.FACE_MONO),
+        font: ui.Font.sized(12.5, ui.FACE_MONO),
+    })
+    let chk_row_st = v.style(ui.Style {
+        hover_bg: .Some(pal.hover_bg),
+        radius: 6.0,
+        pad: ui.Insets.xy(6.0, 3.0),
     })
 
     for i in 0..blocks.len() {
         let b = blocks[i].clone()
         match move b {
-            qb_core.MdBlock.Heading { level, text } => {
+            qb_core.MdBlock.Heading { level, text, .. } => {
                 let st = if level == 1u8 { h1_st } else if level == 2u8 { h2_st } else { h3_st }
                 v.text("blk_$i", text, st)
             }
@@ -735,28 +1142,37 @@ fn draw_markdown_blocks(blocks: [qb_core.MdBlock], pal: Palette, mut v: ui.View<
                 }
             }
             qb_core.MdBlock.CodeBlock { lang, code } => {
-                v.col("blk_$i", ui.Box { gap: 4.0, style: code_box_st }) { mut v =>
+                v.col("blk_$i", ui.Box { gap: 6.0, style: code_box_st }) { mut v =>
                     if !lang.is_empty() {
                         v.text("lang", lang, quote_txt_st)
                     }
                     v.text("code", code, code_txt_st)
                 }
             }
-            qb_core.MdBlock.ListItem { checked, text } => {
-                let bullet = match checked {
-                    .Some(true) => "[x] ",
-                    .Some(false) => "[ ] ",
-                    .None => "• ",
+            qb_core.MdBlock.ListItem { checked, text, line_no } => {
+                match checked {
+                    .Some(is_done) => {
+                        v.row("blk_$i", ui.Box { gap: 8.0, align: .Center, style: chk_row_st }) { mut v =>
+                            v.on_click(Msg.ToggleCheckbox(line_no))
+                            let sym = if is_done { "checkmark.square.fill" } else { "square" }
+                            let col = if is_done { pal.accent } else { pal.muted }
+                            v.system_symbol("cb", sym, 16.0, 14.0, 0u8, ui.IconTint.Color { color: col })
+                            v.text("tx", text, if is_done { done_st } else { body_st })
+                        }
+                    }
+                    .None => {
+                        v.text("blk_$i", "•  $text", body_st)
+                    }
                 }
-                v.text("blk_$i", "${bullet}${text}", body_st)
             }
             qb_core.MdBlock.ImageRef { alt, raw_src, resolved_path } => {
                 let label = if resolved_path is .Some(p) {
-                    "Image: $alt -> $p"
+                    "$alt  ($p)"
                 } else {
-                    "Image (missing locally): $alt ($raw_src)"
+                    "$alt  ($raw_src — not found)"
                 }
-                v.col("blk_$i", ui.Box { style: img_box_st }) { mut v =>
+                v.row("blk_$i", ui.Box { gap: 8.0, align: .Center, style: img_box_st }) { mut v =>
+                    v.system_symbol("im", "photo", 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.accent })
                     v.text("img", label, img_txt_st)
                 }
             }
@@ -770,61 +1186,75 @@ fn draw_markdown_blocks(blocks: [qb_core.MdBlock], pal: Palette, mut v: ui.View<
 fn draw_folder_page(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
     let title_st = v.style(ui.Style {
         color: .Some(pal.text),
-        font: ui.Font.sized(24.0, ui.FACE_BOLD),
+        font: ui.Font.sized(26.0, ui.FACE_BOLD),
     })
     let muted_st = v.style(ui.Style {
         color: .Some(pal.muted),
         font: ui.Font.sized(12.5, ui.FACE_REGULAR),
     })
-    let btn_st = v.style(ui.Style {
+    let primary_st = v.style(ui.Style {
+        bg: .Some(pal.accent),
+        color: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0)),
+        radius: 7.0,
+        pad: ui.Insets.xy(12.0, 6.5),
+        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD),
+    })
+    let secondary_st = v.style(ui.Style {
         bg: .Some(pal.card_bg),
         hover_bg: .Some(pal.hover_bg),
         border: .Some(pal.border),
         border_w: 1.0,
-        radius: 6.0,
+        radius: 7.0,
         color: .Some(pal.text),
-        pad: ui.Insets.xy(10.0, 5.0),
+        pad: ui.Insets.xy(10.0, 6.0),
         font: ui.Font.sized(12.5, ui.FACE_REGULAR),
-    })
-    let primary_st = v.style(ui.Style {
-        bg: .Some(pal.accent),
-        color: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0)),
-        radius: 6.0,
-        pad: ui.Insets.xy(12.0, 6.0),
-        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD),
     })
     let input_st = v.style(ui.Style {
         bg: .Some(pal.card_bg),
         border: .Some(pal.border),
         border_w: 1.0,
-        radius: 6.0,
+        radius: 7.0,
         color: .Some(pal.text),
-        pad: ui.Insets.xy(10.0, 6.0),
+        pad: ui.Insets.xy(10.0, 6.5),
         font: ui.Font.sized(13.0, ui.FACE_REGULAR),
     })
     let card_st = v.style(ui.Style {
         bg: .Some(pal.card_bg),
         hover_bg: .Some(pal.hover_bg),
-        border: .Some(pal.border),
+        border: .Some(pal.subtle_border),
         border_w: 1.0,
         radius: 10.0,
         pad: ui.Insets.all(14.0),
     })
     let card_title_st = v.style(ui.Style {
         color: .Some(pal.text),
-        font: ui.Font.sized(14.5, ui.FACE_SEMIBOLD),
+        font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD),
     })
 
     if find_active_folder_entry(s) is .Some(folder) {
-        v.scroll("fp_scroll", ui.Box { h: .Fill, gap: 16.0, pad: ui.Insets.xy(32.0, 24.0) }) { mut v =>
+        v.scroll("fp_scroll", ui.Box { h: .Fill, gap: 18.0, pad: ui.Insets.xy(36.0, 26.0) }) { mut v =>
             v.row("fp_hdr", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
                 v.col("fp_meta", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
                     v.text("fp_name", folder.name, title_st)
                     v.text("fp_path", "${folder.path}  •  ${folder.note_count} notes", muted_st)
                 }
-                v.row("fp_views", ui.Box { w: .Hug, gap: 6.0 }) { mut v =>
-                    v.button_styled("v_list", "List", btn_st, Msg.SetFolderView(.List))
-                    v.button_styled("v_cards", "Cards", btn_st, Msg.SetFolderView(.Cards))
+                v.row("fp_views", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                    icon_btn(mut v, "new_sub", "folder.badge.plus", pal.text, pal.hover_bg, if s.show_new_subfolder { .Some(pal.active_bg) } else { .None }, Msg.ToggleNewSubfolder)
+                    icon_btn(mut v, "v_list", "list.bullet", if s.folder_view is .List { pal.accent } else { pal.muted }, pal.hover_bg, if s.folder_view is .List { .Some(pal.active_bg) } else { .None }, Msg.SetFolderView(.List))
+                    icon_btn(mut v, "v_cards", "square.grid.2x2", if s.folder_view is .Cards { pal.accent } else { pal.muted }, pal.hover_bg, if s.folder_view is .Cards { .Some(pal.active_bg) } else { .None }, Msg.SetFolderView(.Cards))
+                }
+            }
+
+            if s.show_new_subfolder {
+                v.row("sub_create_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                    v.field(
+                        "sub_name_field",
+                        "New subfolder name...",
+                        s.new_subfolder_name,
+                        ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: input_st },
+                        |move n| Msg.SetNewSubfolderName(move n),
+                    )
+                    v.button_styled("sub_ok_btn", "Create Folder", secondary_st, Msg.ConfirmNewSubfolder)
                 }
             }
 
@@ -842,9 +1272,12 @@ fn draw_folder_page(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
             if !folder.subfolders.is_empty() {
                 v.row("sub_row", ui.Box { gap: 10.0 }) { mut v =>
                     for sub in folder.subfolders {
-                        v.col("sub_${sub.path}", ui.Box { w: .Fixed(180.0), gap: 4.0, style: card_st }) { mut v =>
+                        v.col("sub_${sub.path}", ui.Box { w: .Fixed(186.0), gap: 6.0, style: card_st }) { mut v =>
                             v.on_click(Msg.SelectFolder(sub.path.clone()))
-                            v.text("sn", "[DIR] ${sub.name}", card_title_st)
+                            v.row("sh", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                                v.system_symbol("sf", "folder.fill", 15.0, 13.5, 0u8, ui.IconTint.Color { color: pal.accent })
+                                v.text("sn", sub.name, card_title_st)
+                            }
                             v.text("sc", "${sub.note_count} notes", muted_st)
                         }
                     }
@@ -859,13 +1292,17 @@ fn draw_folder_page(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
                                 bg: .Some(pal.card_bg),
                                 hover_bg: .Some(pal.hover_bg),
                                 radius: 8.0,
-                                pad: ui.Insets.xy(14.0, 10.0),
+                                pad: ui.Insets.xy(14.0, 11.0),
                             })
                             v.row("fp_n_${note.path}", ui.Box { align: .Center, justify: .SpaceBetween, gap: 12.0, style: row_st }) { mut v =>
                                 v.on_click(Msg.SelectNote(note.path.clone()))
-                                v.col("lhs", ui.Box { gap: 2.0 }) { mut v =>
-                                    let pin = if note.pinned { "* " } else { "" }
-                                    v.text("t", "${pin}${note.title}", card_title_st)
+                                v.col("lhs", ui.Box { gap: 3.0 }) { mut v =>
+                                    v.row("tl", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                                        if note.pinned {
+                                            v.system_symbol("pi", "pin.fill", 12.0, 11.0, 0u8, ui.IconTint.Color { color: pal.accent })
+                                        }
+                                        v.text("t", note.title, card_title_st)
+                                    }
                                     if !note.excerpt.is_empty() {
                                         v.text("e", note.excerpt, muted_st)
                                     }
@@ -879,7 +1316,7 @@ fn draw_folder_page(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
                     let tracks: Vec<ui.GridTrack> = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
                     v.grid("note_cards", ui.Box { gap: 12.0 }, tracks.view_of()) { mut v =>
                         for note in folder.notes {
-                            v.col("card_${note.path}", ui.Box { gap: 6.0, min_h: 96.0, style: card_st }) { mut v =>
+                            v.col("card_${note.path}", ui.Box { gap: 6.0, min_h: 104.0, style: card_st }) { mut v =>
                                 v.on_click(Msg.SelectNote(note.path.clone()))
                                 v.text("ct", note.title, card_title_st)
                                 v.text("ce", if note.excerpt.is_empty() { "Empty note" } else { note.excerpt }, muted_st)
@@ -893,57 +1330,141 @@ fn draw_folder_page(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
     }
 }
 
-fn draw_note_view(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
-    let crumb_st = v.style(ui.Style {
+fn draw_outline_drawer(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
+    let dr_st = v.style(ui.Style {
+        bg: .Some(pal.card_bg),
+        pad: ui.Insets.all(14.0),
+    })
+    let hdr_st = v.style(ui.Style {
         color: .Some(pal.muted),
+        font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD),
+    })
+    let item_st = v.style(ui.Style {
+        color: .Some(pal.text),
         font: ui.Font.sized(12.5, ui.FACE_REGULAR),
     })
-    let pill_st = v.style(ui.Style {
+    let empty_st = v.style(ui.Style {
+        color: .Some(pal.muted),
+        font: ui.Font.sized(12.0, ui.FACE_REGULAR),
+    })
+
+    v.col("outline_col", ui.Box { w: .Fixed(210.0), h: .Fill, gap: 8.0, style: dr_st }) { mut v =>
+        v.text("ol_hdr", "OUTLINE", hdr_st)
+        if s.active_outline.is_empty() {
+            v.text("ol_none", "No headings yet", empty_st)
+        } else {
+            v.scroll("ol_scroll", ui.Box { h: .Fill, gap: 5.0 }) { mut v =>
+                for i in 0..s.active_outline.len() {
+                    let h = s.active_outline[i].clone()
+                    let left_pad = if h.level == 1u8 { 0.0 } else if h.level == 2u8 { 10.0 } else { 20.0 }
+                    let row_st = v.style(ui.Style {
+                        pad: ui.Insets { left: left_pad, top: 2.0, right: 2.0, bottom: 2.0, specified: true },
+                    })
+                    v.row("ol_$i", ui.Box { style: row_st }) { mut v =>
+                        v.text("t", h.text, item_st)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn draw_note_view(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
+    let crumb_btn_st = v.style(ui.Style {
+        color: .Some(pal.muted),
+        hover_bg: .Some(pal.hover_bg),
+        radius: 5.0,
+        pad: ui.Insets.xy(6.0, 3.0),
+        font: ui.Font.sized(12.5, ui.FACE_REGULAR),
+    })
+    let title_crumb_st = v.style(ui.Style {
         color: .Some(pal.text),
+        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD),
+    })
+    let seg_wrap_st = v.style(ui.Style {
+        bg: .Some(pal.card_bg),
+        border: .Some(pal.subtle_border),
+        border_w: 1.0,
+        radius: 7.0,
+        pad: ui.Insets.all(2.0),
+    })
+    let seg_idle = v.style(ui.Style {
+        color: .Some(pal.muted),
         hover_bg: .Some(pal.hover_bg),
-        radius: 6.0,
-        pad: ui.Insets.xy(8.0, 4.0),
+        radius: 5.0,
+        pad: ui.Insets.xy(9.0, 3.5),
         font: ui.Font.sized(12.0, ui.FACE_REGULAR),
     })
-    let active_pill_st = v.style(ui.Style {
-        bg: .Some(pal.active_bg),
-        color: .Some(pal.accent),
-        radius: 6.0,
-        pad: ui.Insets.xy(8.0, 4.0),
+    let seg_act = v.style(ui.Style {
+        bg: .Some(pal.surface_bg),
+        color: .Some(pal.text),
+        radius: 5.0,
+        pad: ui.Insets.xy(9.0, 3.5),
         font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD),
-    })
-    let danger_pill_st = v.style(ui.Style {
-        color: .Some(pal.danger),
-        hover_bg: .Some(pal.hover_bg),
-        radius: 6.0,
-        pad: ui.Insets.xy(8.0, 4.0),
-        font: ui.Font.sized(12.0, ui.FACE_REGULAR),
     })
     let editor_st = v.style(ui.Style {
         bg: .Some(pal.surface_bg),
         color: .Some(pal.text),
         caret_ink: .Some(pal.accent),
-        pad: ui.Insets.all(16.0),
-        font: ui.Font.sized(14.0, ui.FACE_MONO),
+        pad: ui.Insets.xy(24.0, 18.0),
+        font: ui.Font.sized(14.5, ui.FACE_MONO),
     })
-    let divider_st = v.style(ui.Style {
-        bg: .Some(pal.border),
+    let divider_st = v.style(ui.Style { bg: .Some(pal.subtle_border) })
+    let input_st = v.style(ui.Style {
+        bg: .Some(pal.card_bg),
+        border: .Some(pal.border),
+        border_w: 1.0,
+        radius: 6.0,
+        color: .Some(pal.text),
+        pad: ui.Insets.xy(8.0, 5.0),
+        font: ui.Font.sized(12.5, ui.FACE_REGULAR),
     })
 
     v.col("note_wrap", ui.Box { h: .Fill }) { mut v =>
-        // Minimal quiet-md note header bar
-        v.row("note_bar", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
-            let dirty_dot = if s.dirty { " •" } else { "" }
-            v.text("crumb", "${qb_core.base_name(s.active_folder)} / ${qb_core.base_name(s.active_note)}${dirty_dot}", crumb_st)
-            v.row("note_tools", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
-                v.button_styled("m_edit", "Edit", if s.editor_mode is .Edit { active_pill_st } else { pill_st }, Msg.SetEditorMode(.Edit))
-                v.button_styled("m_split", "Split", if s.editor_mode is .Split { active_pill_st } else { pill_st }, Msg.SetEditorMode(.Split))
-                v.button_styled("m_prev", "Preview", if s.editor_mode is .Preview { active_pill_st } else { pill_st }, Msg.SetEditorMode(.Preview))
-                v.button_styled("pin_btn", if contains_str(s.pinned.view_of(), s.active_note) { "Unpin" } else { "Pin" }, pill_st, Msg.TogglePinActive)
-                v.button_styled("save_btn", "Save", pill_st, Msg.SaveActiveNote)
-                v.button_styled("trash_btn", "Trash", danger_pill_st, Msg.TrashActiveNote)
+        // Clean breadcrumb + segmented mode bar + icon tools
+        v.row("note_bar", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
+            v.row("crumb_row", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                v.button_styled("crumb_dir", qb_core.base_name(s.active_folder), crumb_btn_st, Msg.SelectFolder(s.active_folder.clone()))
+                v.text("sep", "/", crumb_btn_st)
+                v.text("crumb_file", tab_label(s.active_note), title_crumb_st)
+                icon_btn(mut v, "ren_btn", "pencil", pal.muted, pal.hover_bg, if s.show_rename { .Some(pal.active_bg) } else { .None }, Msg.ToggleRenameBar)
+            }
+
+            v.row("mode_seg", ui.Box { w: .Hug, gap: 2.0, style: seg_wrap_st }) { mut v =>
+                v.button_styled("m_edit", "Edit", if s.editor_mode is .Edit { seg_act } else { seg_idle }, Msg.SetEditorMode(.Edit))
+                v.button_styled("m_split", "Split", if s.editor_mode is .Split { seg_act } else { seg_idle }, Msg.SetEditorMode(.Split))
+                v.button_styled("m_prev", "Read", if s.editor_mode is .Preview { seg_act } else { seg_idle }, Msg.SetEditorMode(.Preview))
+            }
+
+            v.row("note_tools", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
+                icon_btn(mut v, "img_btn", "photo", pal.muted, pal.hover_bg, .None, Msg.PasteImageFromClipboard)
+                let pinned = contains_str(s.pinned.view_of(), s.active_note)
+                icon_btn(mut v, "pin_btn", if pinned { "pin.fill" } else { "pin" }, if pinned { pal.accent } else { pal.muted }, pal.hover_bg, if pinned { .Some(pal.active_bg) } else { .None }, Msg.TogglePinActive)
+                icon_btn(mut v, "ol_btn", "list.bullet.indent", if s.show_outline { pal.accent } else { pal.muted }, pal.hover_bg, if s.show_outline { .Some(pal.active_bg) } else { .None }, Msg.ToggleOutline)
+                icon_btn(mut v, "trash_btn", "trash", pal.danger, pal.hover_bg, .None, Msg.TrashActiveNote)
             }
         }
+
+        if s.show_rename {
+            v.row("rename_bar", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.xy(16.0, 6.0) }) { mut v =>
+                v.field(
+                    "rename_input",
+                    "New filename...",
+                    s.rename_input,
+                    ui.FieldSpec { w: .Fixed(260.0), h: .Fixed(30.0), style: input_st },
+                    |move r| Msg.SetRenameInput(move r),
+                )
+                let ok_st = v.style(ui.Style {
+                    bg: .Some(pal.accent),
+                    color: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0)),
+                    radius: 6.0,
+                    pad: ui.Insets.xy(10.0, 5.0),
+                    font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD),
+                })
+                v.button_styled("rename_ok", "Rename", ok_st, Msg.ConfirmRenameNote)
+            }
+        }
+
         v.rect("bar_rule", ui.Box { w: .Fill, h: .Fixed(1.0), style: divider_st })
 
         v.row("note_body", ui.Box { h: .Fill }) { mut v =>
@@ -967,17 +1488,130 @@ fn draw_note_view(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
                 v.rect("split_rule", ui.Box { w: .Fixed(1.0), h: .Fill, style: divider_st })
             }
             if s.editor_mode is .Preview | .Split {
-                v.scroll("prev_pane", ui.Box { w: .Fill, h: .Fill, gap: 10.0, pad: ui.Insets.xy(28.0, 20.0) }) { mut v =>
-                    v.col("reading_col", ui.Box { max_w: 680.0, gap: 10.0 }) { mut v =>
+                v.scroll("prev_pane", ui.Box { w: .Fill, h: .Fill, gap: 10.0, align: .Center, pad: ui.Insets.xy(32.0, 22.0) }) { mut v =>
+                    v.col("reading_col", ui.Box { w: .Fill, max_w: 708.0, gap: 10.0 }) { mut v =>
                         draw_markdown_blocks(s.active_blocks.view_of(), pal, mut v)
                         if !s.active_wikilinks.is_empty() {
-                            let wl_st = v.style(ui.Style {
+                            let wl_chip_st = v.style(ui.Style {
+                                bg: .Some(pal.accent_soft),
+                                hover_bg: .Some(pal.active_bg),
                                 color: .Some(pal.accent),
-                                font: ui.Font.sized(12.5, ui.FACE_REGULAR),
-                                pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 0.0, specified: true },
+                                radius: 6.0,
+                                pad: ui.Insets.xy(9.0, 4.0),
+                                font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD),
                             })
-                            v.text("wlinks", "Links: ${std.text.join(s.active_wikilinks, ", ")}", wl_st)
+                            v.row("wlinks_row", ui.Box { gap: 6.0, pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                                for i in 0..s.active_wikilinks.len() {
+                                    let link = s.active_wikilinks[i].clone()
+                                    v.button_styled("wl_$i", "[[$link]]", wl_chip_st, Msg.OpenWikilink(link))
+                                }
+                            }
                         }
+                    }
+                }
+            }
+            if s.show_outline {
+                v.rect("ol_rule", ui.Box { w: .Fixed(1.0), h: .Fill, style: divider_st })
+                draw_outline_drawer(s, pal, mut v)
+            }
+        }
+    }
+}
+
+fn draw_command_palette(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
+    let scrim_st = v.style(ui.Style {
+        bg: .Some(pal.overlay_scrim),
+        overlay: true,
+        blocks_input: true,
+        pad: ui.Insets { left: 24.0, top: 76.0, right: 24.0, bottom: 24.0, specified: true },
+    })
+    let card_st = v.style(ui.Style {
+        bg: .Some(pal.modal_bg),
+        border: .Some(pal.border),
+        border_w: 1.0,
+        radius: 14.0,
+        frost: 0.7,
+        shadow_blur: 24.0,
+        shadow_dy: 10.0,
+        shadow_alpha: 0.22,
+        pad: ui.Insets.all(14.0),
+    })
+    let input_st = v.style(ui.Style {
+        bg: .Some(pal.card_bg),
+        border: .Some(pal.border),
+        border_w: 1.0,
+        radius: 8.0,
+        color: .Some(pal.text),
+        pad: ui.Insets.xy(10.0, 8.0),
+        font: ui.Font.sized(14.0, ui.FACE_REGULAR),
+    })
+    let row_st = v.style(ui.Style {
+        hover_bg: .Some(pal.hover_bg),
+        radius: 7.0,
+        pad: ui.Insets.xy(10.0, 8.0),
+    })
+    let t_st = v.style(ui.Style {
+        color: .Some(pal.text),
+        font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD),
+    })
+    let sub_st = v.style(ui.Style {
+        color: .Some(pal.muted),
+        font: ui.Font.sized(11.5, ui.FACE_REGULAR),
+    })
+
+    v.col("palette_overlay", ui.Box { w: .Fill, h: .Fill, align: .Center, style: scrim_st }) { mut v =>
+        v.on_click(Msg.CloseOverlays)
+        v.col("palette_card", ui.Box { w: .Fixed(560.0), max_h: 460.0, gap: 10.0, style: card_st }) { mut v =>
+            v.row("pal_hdr", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                v.system_symbol("pm", "magnifyingglass", 16.0, 14.0, 0u8, ui.IconTint.Color { color: pal.muted })
+                v.field(
+                    "palette_input",
+                    "Search notes or pick an action...",
+                    s.palette_query,
+                    ui.FieldSpec { w: .Fill, h: .Fixed(36.0), style: input_st },
+                    |move q| Msg.SetPaletteQuery(move q),
+                )
+                icon_btn(mut v, "pal_x", "xmark", pal.muted, pal.hover_bg, .None, Msg.CloseOverlays)
+            }
+
+            v.scroll("pal_list", ui.Box { h: .Hug, max_h: 360.0, gap: 4.0 }) { mut v =>
+                if !s.palette_query.trim().is_empty() {
+                    if s.search_hits.is_empty() {
+                        v.text("pal_empty", "No matching notes found.", sub_st)
+                    } else {
+                        for hit in s.search_hits {
+                            v.col("ph_${hit.path}_${hit.line_no}", ui.Box { gap: 2.0, style: row_st }) { mut v =>
+                                v.on_click(Msg.SelectNote(hit.path.clone()))
+                                v.text("ht", hit.title, t_st)
+                                v.text("hs", hit.snippet, sub_st)
+                            }
+                        }
+                    }
+                } else {
+                    v.row("act_new", ui.Box { gap: 8.0, align: .Center, style: row_st }) { mut v =>
+                        v.on_click(Msg.QuickCreateNote)
+                        v.system_symbol("ic", "square.and.pencil", 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.accent })
+                        v.text("tx", "New Note in Current Folder  (Cmd+N)", t_st)
+                    }
+                    v.row("act_dir", ui.Box { gap: 8.0, align: .Center, style: row_st }) { mut v =>
+                        v.on_click(Msg.PickFolderNative)
+                        v.system_symbol("ic", "folder.badge.plus", 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.accent })
+                        v.text("tx", "Add Real Folder from Disk...", t_st)
+                    }
+                    v.row("act_col3", ui.Box { gap: 8.0, align: .Center, style: row_st }) { mut v =>
+                        v.on_click(Msg.ToggleThreeColumn)
+                        v.system_symbol("ic", "rectangle.split.3x1", 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.muted })
+                        v.text("tx", if s.three_col { "Switch to Two-Column Layout" } else { "Switch to Three-Column Layout" }, t_st)
+                    }
+                    v.row("act_ol", ui.Box { gap: 8.0, align: .Center, style: row_st }) { mut v =>
+                        v.on_click(Msg.ToggleOutline)
+                        v.system_symbol("ic", "list.bullet.indent", 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.muted })
+                        v.text("tx", if s.show_outline { "Hide Document Outline" } else { "Show Document Outline" }, t_st)
+                    }
+                    v.row("act_th", ui.Box { gap: 8.0, align: .Center, style: row_st }) { mut v =>
+                        v.on_click(Msg.ToggleTheme)
+                        v.system_symbol("ic", if s.dark { "sun.max" } else { "moon" }, 15.0, 13.0, 0u8, ui.IconTint.Color { color: pal.muted })
+                        v.text("tx", if s.dark { "Switch to Light Appearance" } else { "Switch to Dark Appearance" }, t_st)
                     }
                 }
             }
@@ -989,59 +1623,53 @@ pub fn draw(s: AppState, mut v: ui.View<Msg>) {
     let pal = palette(s.dark)
     let root_st = v.style(ui.Style { bg: .Some(pal.sidebar_bg) })
 
-    // quiet-md signature: flush white/dark note surface with subtle left edge shadow
+    // quiet-md signature: flush flat note surface with one faint shadow on its left edge
     let main_surface_st = v.style(ui.Style {
         bg: .Some(pal.surface_bg),
-        shadow_blur: 10.0,
+        shadow_blur: 14.0,
         shadow_dy: 0.0,
-        shadow_alpha: if s.dark { 0.25 } else { 0.08 },
-    })
-    let chrome_btn = v.style(ui.Style {
-        color: .Some(pal.muted),
-        hover_bg: .Some(pal.hover_bg),
-        radius: 6.0,
-        pad: ui.Insets.xy(8.0, 4.0),
-        font: ui.Font.sized(12.0, ui.FACE_REGULAR),
+        shadow_alpha: if s.dark { 0.30 } else { 0.07 },
     })
 
-    v.row("root", ui.Box { h: .Fill, style: root_st }) { mut v =>
-        // Global keyboard shortcuts
-        v.key(.Char { ch: 92u32 }, ui.Mods { cmd: true }, Msg.ToggleSidebar)
-        v.key(.Char { ch: 115u32 }, ui.Mods { cmd: true }, Msg.SaveActiveNote)
+    v.stack("root", ui.Box { w: .Fill, h: .Fill, style: root_st }) { mut v =>
+        // Global keyboard shortcuts matching macOS & quiet-md muscle memory
+        v.key(.Char { ch: 107u32 }, ui.Mods { cmd: true }, Msg.OpenPalette)             // Cmd+K
+        v.key(.Char { ch: 106u32 }, ui.Mods { cmd: true }, Msg.OpenPalette)             // Cmd+J
+        v.key(.Char { ch: 110u32 }, ui.Mods { cmd: true }, Msg.QuickCreateNote)         // Cmd+N
+        v.key(.Char { ch: 92u32 }, ui.Mods { cmd: true }, Msg.ToggleSidebar)            // Cmd+\
+        v.key(.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.CloseActiveTab)          // Cmd+W
+        v.key(.Char { ch: 115u32 }, ui.Mods { cmd: true }, Msg.SaveActiveNote)          // Cmd+S
+        v.key(.Char { ch: 118u32 }, ui.Mods { cmd: true, shift: true }, Msg.PasteImageFromClipboard) // Cmd+Shift+V
+        v.key(.Char { ch: 100u32 }, ui.Mods { cmd: true, shift: true }, Msg.ToggleTheme) // Cmd+Shift+D
+        v.key(.Escape, ui.Mods {}, Msg.CloseOverlays)
 
-        if s.sidebar_open {
-            draw_sidebar(s, pal, mut v)
-        }
-        if s.three_col {
-            draw_middle_list(s, pal, mut v)
-        }
+        v.row("workspace", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            if s.sidebar_open {
+                draw_sidebar(s, pal, mut v)
+            }
+            if s.three_col {
+                draw_middle_list(s, pal, mut v)
+            }
 
-        v.col("main_surface", ui.Box { w: .Fill, h: .Fill, style: main_surface_st }) { mut v =>
-            // Compact window chrome bar
-            v.row("win_bar", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(12.0, 8.0) }) { mut v =>
-                v.row("left_chrome", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
-                    v.button_styled("sb_tog", if s.sidebar_open { "Hide Sidebar" } else { "Sidebar" }, chrome_btn, Msg.ToggleSidebar)
-                    v.button_styled("col_tog", if s.three_col { "2-Col" } else { "3-Col" }, chrome_btn, Msg.ToggleThreeColumn)
-                    v.button_styled("ref_btn", "Refresh", chrome_btn, Msg.ReloadFolders)
-                    if s.last_undo.is_some() {
-                        v.button_styled("undo_btn", "Undo Trash", chrome_btn, Msg.UndoLastFileOp)
-                    }
+            v.col("main_surface", ui.Box { w: .Fill, h: .Fill, style: main_surface_st }) { mut v =>
+                draw_tabs_bar(s, pal, mut v)
+                match s.surface {
+                    .FolderPage => draw_folder_page(s, pal, mut v),
+                    .NoteView => draw_note_view(s, pal, mut v),
                 }
-                v.button_styled("theme_btn", if s.dark { "Light" } else { "Dark" }, chrome_btn, Msg.ToggleTheme)
             }
+        }
 
-            match s.surface {
-                .FolderPage => draw_folder_page(s, pal, mut v),
-                .NoteView => draw_note_view(s, pal, mut v),
-            }
+        if s.show_palette {
+            draw_command_palette(s, pal, mut v)
         }
     }
 }
 
-pub fn run_desktop(initial_root: str) -> u8 needs { std.sys.Fs, std.sys.Clock, ui.WindowHost } {
+pub fn run_desktop(initial_root: str, config_path: str) -> u8 needs { std.sys.Fs, std.sys.Clock, ui.WindowHost, ui.desktop.Host } {
     let r = ui.app.Runner.open<ui.app.Main, Msg>()
     defer r.close()
-    let s = AppState.init(initial_root, 1)
+    let s = AppState.init(initial_root, config_path, 1)
     let opened = false
     let clean = true
     defer { if !clean { r.abort_turn() } }
@@ -1049,7 +1677,15 @@ pub fn run_desktop(initial_root: str) -> u8 needs { std.sys.Fs, std.sys.Clock, u
     while !r.should_exit() {
         clean = false
         r.sh.clear()
-        r.sh.window(ui.app.MAIN, "QuietBlood", 1180.0, 760.0)
+        let spec = ui.app.WindowSpec {
+            kind: ui.app.WindowKind.Standard {
+                initial_size: ui.Size { w: 1260.0, h: 820.0 },
+                min: .Some(ui.Size { w: 760.0, h: 500.0 }),
+                toolbar: ui.app.Toolbar.Unified { sidebar_w: if s.sidebar_open { 248.0 } else { 0.0 } },
+            },
+            theme: if s.dark { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
+        }
+        r.sh.window_with(ui.app.MAIN, "QuietBlood", spec)
         r.reconcile_windows()
         if !opened {
             if !r.is_open(ui.app.MAIN) { clean = true; return 2u8 }
@@ -1096,14 +1732,15 @@ pub fn run_desktop(initial_root: str) -> u8 needs { std.sys.Fs, std.sys.Clock, u
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, ui.WindowHost } {
+    provide { std.sys.Host, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live } {
         let args = std.os.args()
+        let home = std.sys.Env.var("HOME") ?? "."
+        let config_path = std.path.join(home, ".config/quietblood/config.json")
         let root = if args.len() > 0 {
             args[0].clone()
         } else {
-            let home = std.sys.Env.var("HOME") ?? "."
             std.path.join(home, "QuietBloodNotes")
         }
-        run_desktop(root)
+        run_desktop(root, config_path)
     }
 }

@@ -1,49 +1,98 @@
 namespace qb_app
 
-test "quietblood ui renders folder page, note view, search, create and trash undo headlessly" {
-    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
-        let s = AppState.init("/notes", 1)
+test "quietblood full ux: native folder picker, tabs, rename, checkboxes, wikilinks, png paste, palette, outline" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, ui.desktop.Host.Memory } {
+        let cfg = "/cfg/config.json"
+        let s = AppState.init("/notes", cfg, 1)
         assert s.trees.len() == 1
         assert s.surface is .NoteView
+        assert s.open_tabs.len() == 1
 
-        // Render initial NoteView into a real ui.View
-        let v = ui.View.new<Msg>(64u64, 1180.0, 760.0)
+        let v = ui.View.new<Msg>(256u64, 1260.0, 820.0)
         v.begin()
         draw(s, mut v)
 
-        // Switch to Folder Page & Cards view, create a note
         let cmds = ui.Cmds.new<Msg>()
-        update(mut s, Msg.SelectFolder("/notes/Ideas"), mut cmds)
+
+        // 1. Native macOS folder picker attaches a second real folder
+        let picked: Vec<str> = ["/work"]
+        ui.desktop.MemoryDesktopCtrl.push_open_reply(.Some(picked))
+        update(mut s, Msg.PickFolderNative, mut cmds)
+        assert s.roots.len() == 2
+        assert s.active_folder == "/work"
         assert s.surface is .FolderPage
+
+        // 2. Create a subfolder and a note inside it
+        update(mut s, Msg.ToggleNewSubfolder, mut cmds)
+        update(mut s, Msg.SetNewSubfolderName("Specs"), mut cmds)
+        update(mut s, Msg.ConfirmNewSubfolder, mut cmds)
+        assert s.active_folder == "/work/Specs"
 
         update(mut s, Msg.SetFolderView(.Cards), mut cmds)
         v.begin()
         draw(s, mut v)
 
-        update(mut s, Msg.SetNewNoteTitle("Sprint Plan"), mut cmds)
+        update(mut s, Msg.SetNewNoteTitle("API Design"), mut cmds)
         update(mut s, Msg.CreateNoteInActiveFolder, mut cmds)
-        assert s.surface is .NoteView
-        assert s.active_note == "/notes/Ideas/Sprint Plan.md"
-        assert std.sys.Fs.exists("/notes/Ideas/Sprint Plan.md")?
+        assert s.active_note == "/work/Specs/API Design.md"
+        assert s.open_tabs.len() == 2
 
-        // Test 3-column + Dark mode rendering
+        // 3. Inline rename + verify tab updated
+        update(mut s, Msg.ToggleRenameBar, mut cmds)
+        update(mut s, Msg.SetRenameInput("API v2"), mut cmds)
+        update(mut s, Msg.ConfirmRenameNote, mut cmds)
+        assert s.active_note == "/work/Specs/API v2.md"
+        assert std.sys.Fs.exists("/work/Specs/API v2.md")?
+
+        // 4. Paste PNG screenshot from clipboard into .assets/
+        let fake_png = std.bytes.of_str("PNGDATA")
+        ui.desktop.MemoryDesktopCtrl.set_clipboard_png(.Some(fake_png))
+        update(mut s, Msg.PasteImageFromClipboard, mut cmds)
+        assert s.active_note_text.contains(".assets/paste-")
+
+        // 5. Reveal in Finder records the active note path
+        update(mut s, Msg.RevealActiveInFinder, mut cmds)
+        let revealed = ui.desktop.MemoryDesktopCtrl.revealed_files()
+        assert revealed.len() == 1
+        assert revealed[0] == "/work/Specs/API v2.md"
+
+        // 6. Clickable [[wikilink]] opens existing Roadmap note
+        update(mut s, Msg.OpenWikilink("Roadmap"), mut cmds)
+        assert s.active_note == "/notes/Ideas/Roadmap.md"
+        assert s.active_outline.len() >= 2
+
+        // 7. Interactive checkbox toggle in Welcome.md
+        update(mut s, Msg.SelectNote("/notes/Welcome.md"), mut cmds)
+        let before = s.active_note_text.clone()
+        assert before.contains("- [ ] Click this checkbox")
+        update(mut s, Msg.ToggleCheckbox(11), mut cmds)
+        assert s.active_note_text.contains("- [x] Click this checkbox")
+
+        // 8. Command Palette, Outline Drawer, 3-Column, Dark Theme rendering
+        update(mut s, Msg.ToggleOutline, mut cmds)
         update(mut s, Msg.ToggleThreeColumn, mut cmds)
         update(mut s, Msg.ToggleTheme, mut cmds)
-        v.begin()
-        draw(s, mut v)
-
-        // Test search across folders
-        update(mut s, Msg.SetSearch("Roadmap"), mut cmds)
+        update(mut s, Msg.OpenPalette, mut cmds)
+        update(mut s, Msg.SetPaletteQuery("Architecture"), mut cmds)
         assert !s.search_hits.is_empty()
         v.begin()
         draw(s, mut v)
 
-        // Test Trash + Undo restore
-        update(mut s, Msg.TrashActiveNote, mut cmds)
-        assert !(std.sys.Fs.exists("/notes/Ideas/Sprint Plan.md")?)
-        assert s.last_undo.is_some()
+        update(mut s, Msg.CloseOverlays, mut cmds)
+        assert !s.show_palette
 
+        // 9. Config persistence restores roots, theme, and 3-column layout
+        let reloaded = AppState.init("/notes", cfg, 1)
+        assert reloaded.roots.len() == 2
+        assert reloaded.dark == true
+        assert reloaded.three_col == true
+
+        // 10. Close tab & Trash + Undo
+        update(mut s, Msg.CloseActiveTab, mut cmds)
+        update(mut s, Msg.SelectNote("/work/Specs/API v2.md"), mut cmds)
+        update(mut s, Msg.TrashActiveNote, mut cmds)
+        assert !(std.sys.Fs.exists("/work/Specs/API v2.md")?)
         update(mut s, Msg.UndoLastFileOp, mut cmds)
-        assert std.sys.Fs.exists("/notes/Ideas/Sprint Plan.md")?
+        assert std.sys.Fs.exists("/work/Specs/API v2.md")?
     }
 }

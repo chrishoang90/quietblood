@@ -33,9 +33,16 @@ test "create note avoids collisions and writes atomically" {
     }
 }
 
-test "trash and move operations can be undone cleanly" {
+test "trash, move, and rename operations can be undone cleanly" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         save_note("/vault/Idea.md", "# Idea\nKeep this safe.")?
+
+        let (renamed, ren_op) = rename_note("/vault/Idea.md", "Great Idea")?
+        assert renamed == "/vault/Great Idea.md"
+        assert std.sys.Fs.exists("/vault/Great Idea.md")?
+        assert !(std.sys.Fs.exists("/vault/Idea.md")?)
+        undo_file_op(ren_op)?
+        assert std.sys.Fs.exists("/vault/Idea.md")?
 
         let mv = move_note("/vault/Idea.md", "/vault/Archive/Idea.md")?
         assert !(std.sys.Fs.exists("/vault/Idea.md")?)
@@ -65,12 +72,19 @@ test "search finds hits across multiple folders" {
     }
 }
 
-test "markdown parser resolves moved images via .assets fallback and extracts wikilinks" {
+test "markdown parser resolves moved images via .assets fallback, extracts outline and wikilinks" {
     provide { std.sys.MemFs } {
         save_note("/vault/.assets/arch.png", "bytes")?
-        let src = "# Design\n\n> Simple is fast.\n\n- [x] Done\n- [ ] Next\n\n![Arch](./missing/arch.png)\n\n```blood\nlet x = 1\n```\n\nLink to [[Roadmap|The Plan]] and [[Ideas]]."
+        let src = "# Design\n\n## Overview\n\n> Simple is fast.\n\n- [x] Done\n- [ ] Next\n\n![Arch](./missing/arch.png)\n\n```blood\n# not a heading\nlet x = 1\n```\n\nLink to [[Roadmap|The Plan]] and [[Ideas]]."
         let blocks = parse_markdown(src, "/vault/sub/Design.md", "/vault")
-        assert blocks.len() == 7
+        assert blocks.len() == 8
+
+        let outline = extract_outline(src)
+        assert outline.len() == 2
+        assert outline[0].level == 1u8
+        assert outline[0].text == "Design"
+        assert outline[1].level == 2u8
+        assert outline[1].text == "Overview"
 
         let links = extract_wikilinks(src)
         assert links.len() == 2
@@ -87,11 +101,48 @@ test "markdown parser resolves moved images via .assets fallback and extracts wi
     }
 }
 
-test "seed sample notes populates empty directory once" {
+test "checkbox toggle flips exact line without altering other lines" {
+    let src = "# Tasks\n- [ ] First\n- [x] Second\n"
+    let toggled = toggle_checkbox_at_line(src, 2)
+    assert toggled == "# Tasks\n- [x] First\n- [x] Second\n"
+    let back = toggle_checkbox_at_line(toggled, 3)
+    assert back == "# Tasks\n- [x] First\n- [ ] Second\n"
+}
+
+test "workspace config saves and loads cleanly via JSON" {
     provide { std.sys.MemFs } {
+        let cfg = WorkspaceConfig {
+            roots: ["/notes", "/work"],
+            pinned: ["/notes/Welcome.md"],
+            dark: true,
+            three_col: true,
+            sort_by_modified: true,
+            last_note: "/notes/Welcome.md",
+        }
+        save_config("/cfg/config.json", cfg)?
+        let loaded = load_config("/cfg/config.json")
+        assert loaded is .Some(_)
+        if loaded is .Some(c) {
+            assert c.roots.len() == 2
+            assert c.dark == true
+            assert c.three_col == true
+            assert c.last_note == "/notes/Welcome.md"
+        }
+    }
+}
+
+test "pasted png writes into .assets and resolves wikilinks" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         seed_sample_notes("/demo")?
+        let png = std.bytes.of_str("fakepng")
+        let md_line = save_pasted_png("/demo", "/demo/Ideas/Roadmap.md", png.view_of())?
+        assert md_line.starts_with("![Screenshot](")
+        assert md_line.contains(".assets/paste-")
+
         let pins: Vec<str> = []
         let tree = scan_folder("/demo", pins.view_of(), SortOrder.NameAsc)?
-        assert tree.note_count == 3
+        let trees: Vec<FolderEntry> = [tree]
+        assert resolve_wikilink(trees.view_of(), "roadmap") == .Some("/demo/Ideas/Roadmap.md")
+        assert resolve_wikilink(trees.view_of(), "Welcome to QuietBlood") == .Some("/demo/Welcome.md")
     }
 }

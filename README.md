@@ -1,43 +1,40 @@
 # QuietBlood
 
-A local-first Markdown notebook and folder manager written in **Blood** (`v0.0.30`), inspired by [`quiet-md`](https://github.com/s1dashu/quiet-md).
+A calm, local-first Markdown notebook and folder manager written in **Blood** (`v0.0.30`), modeled after [`quiet-md`](https://github.com/s1dashu/quiet-md).
 
-## Architecture
+## Highlights
 
-- **`core/` (`qb_core`)** — Pure folder tree & Markdown engine (`needs { std.sys.Fs, std.sys.Clock }`), fully unit-tested in memory with `std.sys.MemFs`:
-  - Multi-folder real-directory scanning (ignores `.trash`, `.assets`, `.git`, dotfiles)
-  - Pinned notes & per-view sorting (`NameAsc`, `ModifiedDesc`)
-  - Atomic saves (`std.sys.Fs.write_atomic`), collision-safe note creation, safe `.trash` soft-delete, and file-operation Undo
-  - Structured Markdown block parser + `.assets/` fallback image resolver + `[[wikilink]]` extraction + `md.to_html` / `md.to_ansi`
-  - Case-insensitive multi-folder full-text search
-- **`app/` (`qb_app`)** — Native GPU desktop app using Blood's `ui` + `ui.app` (Metal/AppKit on macOS, wgpu on Linux, D3D12 on Windows):
-  - Borderless sidebar directly on the window background + flush note surface with subtle left shadow
-  - Folder Page (List / Card views + inline `+ New Note` + subfolder stacks)
-  - Note View (`Edit` / `Split` / `Preview` modes with `ui.SharedDocument` multiline GPU editor + IME support)
-  - Toggleable 2-Column / 3-Column layout, Light / Dark paper palette, live multi-folder search, `+Dir` attach folder bar, and Trash Undo
-- **`cli/` (`qb_cli` / `bnote`)** — Companion CLI sharing `qb_core` for humans and AI coding agents (`ls`, `search`, `new`, `read`, `preview`, `move`, `trash`, `seed`).
+- **Native macOS Unified Sidebar & SF Symbols:** Borderless sidebar sitting directly on the window background beneath macOS traffic lights + flush note surface with a faint left-edge shadow, live Light/Dark window chrome, and native SF Symbols.
+- **Real Folder Management:** Click the **Add Folder** icon to open the native macOS Finder folder picker (`ui.desktop`) and attach any folder on disk. All folders, pins, theme, sort order, and layout persist automatically in `~/.config/quietblood/config.json`.
+- **Folder Page (List & Cards) + 3-Column Mode:** Click any folder to view subfolders as cards, switch between List and Card views, create notes or subfolders inline, or toggle 3-Column mode (`Folders | Notes with excerpts | Active Note`).
+- **Tabs, Command Palette (`Cmd+K` / `Cmd+J`), & Outline Drawer:** Multi-note tabs with `Cmd+W`, frosted Quick Search & Action Palette, and a toggleable Document Outline drawer.
+- **Interactive Markdown & Local Assets:**
+  - `Edit | Split | Read` segmented mode switcher (`ui.SharedDocument` multiline GPU editor with AppKit IME support)
+  - Click checkboxes directly in Read/Split mode to toggle `- [ ]` ↔ `- [x]` on disk
+  - Click `[[wikilink]]` chips to jump to (or create) linked notes
+  - Paste PNG screenshots (`Cmd+Shift+V` or the Photo button) directly into `<root>/.assets/` with fallback resolution if a note moves
+  - Inline Rename, Reveal in Finder, atomic saves, and `.trash` soft-delete with Undo
+- **Companion CLI (`bnote`):** Shares `qb_core` for humans and AI coding agents (`ls`, `search`, `new`, `read`, `preview`, `move`, `trash`, `seed`).
+
+## Keyboard Shortcuts (macOS)
+
+| Shortcut | Action |
+|---|---|
+| `Cmd+K` / `Cmd+J` | Quick Search & Command Palette |
+| `Cmd+N` | New note in active folder |
+| `Cmd+\` | Toggle sidebar |
+| `Cmd+W` | Close active tab |
+| `Cmd+S` | Save active note |
+| `Cmd+Shift+V` | Paste PNG screenshot into `.assets/` |
+| `Cmd+Shift+D` | Toggle Light / Dark appearance |
+| `Escape` | Close Command Palette / inline bars |
 
 ## Run on macOS (Apple Silicon)
 
 ```sh
-# 1. Install Blood (if not installed yet)
-curl -fsSL https://blood-lang.org/install.sh | sh
 export PATH="$HOME/.blood/bin:$PATH"
-
-# 2. Check & run all tests
-blood check
+git pull
+blood pkg fetch
 blood test
-
-# 3. Launch the native GPU desktop app (defaults to ~/QuietBloodNotes, or pass any folder)
-blood run qb_app.main -- ~/Notes
-
-# 4. Build standalone binaries
-blood build qb_app.main -o ./quietblood
-blood build qb_cli.main -o ./bnote
-
-# 5. Try the companion CLI
-./bnote seed ./demo-notes
-./bnote ls ./demo-notes
-./bnote search "atomic" ./demo-notes
-./bnote preview ./demo-notes/Welcome.md
+blood run qb_app.main -- ~/QuietBloodNotes
 ```
