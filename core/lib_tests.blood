@@ -1,0 +1,97 @@
+namespace qb_core
+
+test "scan folder ignores hidden dirs and sorts pinned first" {
+    provide { std.sys.MemFs } {
+        save_note("/notes/B.md", "# Beta\nSecond note body.")?
+        save_note("/notes/A.md", "# Alpha\nFirst note body.")?
+        save_note("/notes/.trash/Old.md", "# Deleted")?
+        save_note("/notes/.assets/pic.png", "pngdata")?
+        save_note("/notes/Work/Plan.md", "# Q1 Plan\n- [ ] Ship v0.1")?
+
+        let pins: Vec<str> = ["/notes/B.md"]
+        let tree = scan_folder("/notes", pins.view_of(), SortOrder.NameAsc)?
+        assert tree.name == "notes"
+        assert tree.note_count == 3
+        assert tree.notes.len() == 2
+        assert tree.notes[0].title == "Beta"
+        assert tree.notes[0].pinned == true
+        assert tree.notes[1].title == "Alpha"
+        assert tree.subfolders.len() == 1
+        assert tree.subfolders[0].name == "Work"
+        assert tree.subfolders[0].notes[0].title == "Q1 Plan"
+    }
+}
+
+test "create note avoids collisions and writes atomically" {
+    provide { std.sys.MemFs } {
+        let p1 = create_note("/vault", "Daily Note", "")?
+        let p2 = create_note("/vault", "Daily Note", "Custom body")?
+        assert p1 == "/vault/Daily Note.md"
+        assert p2 == "/vault/Daily Note-2.md"
+        assert read_note(p1)? == "# Daily Note\n\n"
+        assert read_note(p2)? == "Custom body"
+    }
+}
+
+test "trash and move operations can be undone cleanly" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        save_note("/vault/Idea.md", "# Idea\nKeep this safe.")?
+
+        let mv = move_note("/vault/Idea.md", "/vault/Archive/Idea.md")?
+        assert !(std.sys.Fs.exists("/vault/Idea.md")?)
+        assert std.sys.Fs.exists("/vault/Archive/Idea.md")?
+
+        undo_file_op(mv)?
+        assert std.sys.Fs.exists("/vault/Idea.md")?
+
+        let tr = trash_note("/vault", "/vault/Idea.md")?
+        assert !(std.sys.Fs.exists("/vault/Idea.md")?)
+        undo_file_op(tr)?
+        assert std.sys.Fs.exists("/vault/Idea.md")?
+        assert read_note("/vault/Idea.md")? == "# Idea\nKeep this safe."
+    }
+}
+
+test "search finds hits across multiple folders" {
+    provide { std.sys.MemFs } {
+        save_note("/work/Spec.md", "# System Spec\nBlood checks ownership at compile time.")?
+        save_note("/personal/Books.md", "# Reading\nNothing here.")?
+
+        let roots: Vec<str> = ["/work", "/personal"]
+        let hits = search_folders(roots.view_of(), "OWNERSHIP")?
+        assert hits.len() == 1
+        assert hits[0].title == "System Spec"
+        assert hits[0].line_no == 2
+    }
+}
+
+test "markdown parser resolves moved images via .assets fallback and extracts wikilinks" {
+    provide { std.sys.MemFs } {
+        save_note("/vault/.assets/arch.png", "bytes")?
+        let src = "# Design\n\n> Simple is fast.\n\n- [x] Done\n- [ ] Next\n\n![Arch](./missing/arch.png)\n\n```blood\nlet x = 1\n```\n\nLink to [[Roadmap|The Plan]] and [[Ideas]]."
+        let blocks = parse_markdown(src, "/vault/sub/Design.md", "/vault")
+        assert blocks.len() == 7
+
+        let links = extract_wikilinks(src)
+        assert links.len() == 2
+        assert links[0] == "Roadmap"
+        assert links[1] == "Ideas"
+
+        let resolved = resolve_asset_path("/vault/sub/Design.md", "/vault", "./missing/arch.png")
+        assert resolved == .Some("/vault/.assets/arch.png")
+
+        let html = render_html("# Hi\n\n**Bold**")
+        assert html.contains("<h1")
+        assert html.contains("Hi</h1>")
+        assert html.contains("<strong>Bold</strong>")
+    }
+}
+
+test "seed sample notes populates empty directory once" {
+    provide { std.sys.MemFs } {
+        seed_sample_notes("/demo")?
+        let pins: Vec<str> = []
+        let tree = scan_folder("/demo", pins.view_of(), SortOrder.NameAsc)?
+        assert tree.note_count == 3
+    }
+}

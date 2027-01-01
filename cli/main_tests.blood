@@ -1,0 +1,22 @@
+namespace qb_cli
+
+test "cli seed, ls, search, new, read, trash work end to end in MemFs" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
+        let seed_args: Vec<str> = ["seed", "/notes"]
+        assert run_cli(seed_args.view_of())? == 0u8
+
+        let new_args: Vec<str> = ["new", "/notes/Ideas", "Blood Note", "# Blood Note\nSuper fast incremental checks."]
+        assert run_cli(new_args.view_of())? == 0u8
+        assert std.sys.Fs.exists("/notes/Ideas/Blood Note.md")?
+
+        let search_args: Vec<str> = ["search", "incremental", "/notes"]
+        assert run_cli(search_args.view_of())? == 0u8
+
+        let ls_args: Vec<str> = ["ls", "/notes"]
+        assert run_cli(ls_args.view_of())? == 0u8
+
+        let trash_args: Vec<str> = ["trash", "/notes", "/notes/Ideas/Blood Note.md"]
+        assert run_cli(trash_args.view_of())? == 0u8
+        assert !(std.sys.Fs.exists("/notes/Ideas/Blood Note.md")?)
+    }
+}

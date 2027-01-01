@@ -1,0 +1,6 @@
+Package {
+    name: "qb_cli"
+    version: "0.1.0"
+    entry: "qb_cli.main"
+    deps: [Dep { name: "qb_core", source: .Path { path: "../core" } }]
+}

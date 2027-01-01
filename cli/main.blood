@@ -1,0 +1,146 @@
+namespace qb_cli
+
+fn println_out(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let s = "$line\n"
+    let bytes = std.bytes.of_str(s)
+    std.sys.Stdio.write_out(bytes.view_of())?
+}
+
+fn print_tree(folder: qb_core.FolderEntry, depth: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let pad = ""
+    for _ in 0..depth {
+        pad.push("  ")
+    }
+    println_out("${pad}[DIR] ${folder.name}/ (${folder.note_count} notes)")?
+    for note in folder.notes {
+        let pin = if note.pinned { "* " } else { "" }
+        println_out("${pad}  ${pin}${note.title}  (${note.word_count}w)  ${note.rel_path}")?
+    }
+    for sub in folder.subfolders {
+        print_tree(sub, depth + 1)?
+    }
+}
+
+pub fn run_cli(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    if args.is_empty() || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+        println_out("bnote — QuietBlood companion CLI (plain .md folders for humans & AI agents)")?
+        println_out("")?
+        println_out("Usage:")?
+        println_out("  bnote ls [DIR]                  List folder tree and note counts")?
+        println_out("  bnote search <QUERY> [DIR...]   Search titles and lines across folders")?
+        println_out("  bnote new <DIR> <TITLE> [BODY]  Create a new Markdown note safely")?
+        println_out("  bnote read <FILE>               Read raw Markdown note")?
+        println_out("  bnote preview <FILE>            Render Markdown to terminal ANSI")?
+        println_out("  bnote move <FROM> <TO>          Move a note safely")?
+        println_out("  bnote trash <ROOT> <FILE>       Move a note into <ROOT>/.trash")?
+        println_out("  bnote seed <DIR>                Create sample notes in an empty folder")?
+        return 0u8
+    }
+
+    let cmd = args[0].clone()
+    if cmd == "ls" {
+        let dir = if args.len() >= 2 { args[1].clone() } else { "." }
+        let pins: Vec<str> = []
+        let tree = qb_core.scan_folder(dir, pins.view_of(), qb_core.SortOrder.NameAsc)?
+        print_tree(tree, 0)?
+        return 0u8
+    }
+
+    if cmd == "search" {
+        if args.len() < 2 {
+            std.sys.Stdio.eprintln("usage: bnote search <QUERY> [DIR...]")
+            return 2u8
+        }
+        let query = args[1].clone()
+        let roots: Vec<str> = []
+        if args.len() >= 3 {
+            for i in 2..args.len() {
+                roots.push(args[i].clone())
+            }
+        } else {
+            roots.push(".")
+        }
+        let hits = qb_core.search_folders(roots.view_of(), query)?
+        if hits.is_empty() {
+            println_out("No matches for \"$query\".")?
+            return 0u8
+        }
+        for hit in hits {
+            println_out("${hit.path}:${hit.line_no}  [${hit.title}]  ${hit.snippet}")?
+        }
+        return 0u8
+    }
+
+    if cmd == "new" {
+        if args.len() < 3 {
+            std.sys.Stdio.eprintln("usage: bnote new <DIR> <TITLE> [BODY]")
+            return 2u8
+        }
+        let body = if args.len() >= 4 { args[3].clone() } else { "" }
+        let path = qb_core.create_note(args[1], args[2], body)?
+        println_out(path)?
+        return 0u8
+    }
+
+    if cmd == "read" {
+        if args.len() < 2 {
+            std.sys.Stdio.eprintln("usage: bnote read <FILE>")
+            return 2u8
+        }
+        let text = qb_core.read_note(args[1])?
+        let bytes = std.bytes.of_str(text)
+        std.sys.Stdio.write_out(bytes.view_of())?
+        return 0u8
+    }
+
+    if cmd == "preview" {
+        if args.len() < 2 {
+            std.sys.Stdio.eprintln("usage: bnote preview <FILE>")
+            return 2u8
+        }
+        let text = qb_core.read_note(args[1])?
+        let rendered = qb_core.render_ansi(text, 80)
+        println_out(rendered)?
+        return 0u8
+    }
+
+    if cmd == "move" {
+        if args.len() < 3 {
+            std.sys.Stdio.eprintln("usage: bnote move <FROM> <TO>")
+            return 2u8
+        }
+        let _op = qb_core.move_note(args[1], args[2])?
+        println_out("moved -> ${args[2]}")?
+        return 0u8
+    }
+
+    if cmd == "trash" {
+        if args.len() < 3 {
+            std.sys.Stdio.eprintln("usage: bnote trash <ROOT> <FILE>")
+            return 2u8
+        }
+        let op = qb_core.trash_note(args[1], args[2])?
+        match op {
+            qb_core.FileUndoOp.Trashed { trashed_at, .. } => println_out("trashed -> $trashed_at")?,
+            _ => {}
+        }
+        return 0u8
+    }
+
+    if cmd == "seed" {
+        let dir = if args.len() >= 2 { args[1].clone() } else { "./QuietNotes" }
+        qb_core.seed_sample_notes(dir)?
+        println_out("seeded sample notes in $dir")?
+        return 0u8
+    }
+
+    std.sys.Stdio.eprintln("unknown command: $cmd (try: bnote help)")
+    2u8
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        run_cli(args.view_of())?
+    }
+}

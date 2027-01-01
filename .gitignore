@@ -1,0 +1,11 @@
+.blood/
+bnote
+quietblood
+demo-notes/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj

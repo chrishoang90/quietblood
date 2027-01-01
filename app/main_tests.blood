@@ -1,0 +1,49 @@
+namespace qb_app
+
+test "quietblood ui renders folder page, note view, search, create and trash undo headlessly" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        let s = AppState.init("/notes", 1)
+        assert s.trees.len() == 1
+        assert s.surface is .NoteView
+
+        // Render initial NoteView into a real ui.View
+        let v = ui.View.new<Msg>(64u64, 1180.0, 760.0)
+        v.begin()
+        draw(s, mut v)
+
+        // Switch to Folder Page & Cards view, create a note
+        let cmds = ui.Cmds.new<Msg>()
+        update(mut s, Msg.SelectFolder("/notes/Ideas"), mut cmds)
+        assert s.surface is .FolderPage
+
+        update(mut s, Msg.SetFolderView(.Cards), mut cmds)
+        v.begin()
+        draw(s, mut v)
+
+        update(mut s, Msg.SetNewNoteTitle("Sprint Plan"), mut cmds)
+        update(mut s, Msg.CreateNoteInActiveFolder, mut cmds)
+        assert s.surface is .NoteView
+        assert s.active_note == "/notes/Ideas/Sprint Plan.md"
+        assert std.sys.Fs.exists("/notes/Ideas/Sprint Plan.md")?
+
+        // Test 3-column + Dark mode rendering
+        update(mut s, Msg.ToggleThreeColumn, mut cmds)
+        update(mut s, Msg.ToggleTheme, mut cmds)
+        v.begin()
+        draw(s, mut v)
+
+        // Test search across folders
+        update(mut s, Msg.SetSearch("Roadmap"), mut cmds)
+        assert !s.search_hits.is_empty()
+        v.begin()
+        draw(s, mut v)
+
+        // Test Trash + Undo restore
+        update(mut s, Msg.TrashActiveNote, mut cmds)
+        assert !(std.sys.Fs.exists("/notes/Ideas/Sprint Plan.md")?)
+        assert s.last_undo.is_some()
+
+        update(mut s, Msg.UndoLastFileOp, mut cmds)
+        assert std.sys.Fs.exists("/notes/Ideas/Sprint Plan.md")?
+    }
+}

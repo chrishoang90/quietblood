@@ -1,0 +1,604 @@
+namespace qb_core
+
+@derive(Copy, Eq, Show)
+pub enum SortOrder {
+    NameAsc
+    ModifiedDesc
+}
+
+@derive(Eq, Show)
+pub struct NoteEntry {
+    pub path: str
+    pub rel_path: str
+    pub file_name: str
+    pub title: str
+    pub excerpt: str
+    pub modified_ns: i64 = 0
+    pub word_count: u64 = 0
+    pub pinned: bool = false
+    pub folder_path: str
+}
+
+@derive(Eq, Show)
+pub struct FolderEntry {
+    pub path: str
+    pub name: str
+    pub note_count: u64 = 0
+    pub subfolders: Vec<FolderEntry>
+    pub notes: Vec<NoteEntry>
+}
+
+@derive(Eq, Show)
+pub struct SearchHit {
+    pub path: str
+    pub title: str
+    pub line_no: u64
+    pub snippet: str
+}
+
+@derive(Eq, Show)
+pub enum MdBlock {
+    Heading { level: u8, text: str }
+    Paragraph { text: str }
+    Quote { text: str }
+    CodeBlock { lang: str, code: str }
+    ListItem { checked: Option<bool>, text: str }
+    ImageRef { alt: str, raw_src: str, resolved_path: Option<str> }
+    Rule
+}
+
+@derive(Eq, Show)
+pub enum FileUndoOp {
+    Moved { from: str, to: str }
+    Trashed { original: str, trashed_at: str }
+}
+
+pub fn render_html(src: str) -> str {
+    md.to_html(src)
+}
+
+pub fn render_ansi(src: str, width: u64) -> str {
+    md.to_ansi(src, width)
+}
+
+pub fn strip_md_ext(name: str) -> str {
+    if name.ends_with(".md") && name.len() > 3 {
+        return name[0..name.len() - 3].clone()
+    }
+    if name.ends_with(".markdown") && name.len() > 9 {
+        return name[0..name.len() - 9].clone()
+    }
+    name.clone()
+}
+
+pub fn is_markdown_name(name: str) -> bool {
+    let lower = std.text.ascii_lower_str(name)
+    lower.ends_with(".md") || lower.ends_with(".markdown")
+}
+
+pub fn base_name(path: str) -> str {
+    let trimmed = if path.len() > 1 && path.ends_with("/") {
+        path[0..path.len() - 1].clone()
+    } else {
+        path.clone()
+    }
+    let parts = trimmed.split("/")
+    if parts.is_empty() {
+        return trimmed
+    }
+    parts[parts.len() - 1].clone()
+}
+
+pub fn sanitize_file_stem(title: str) -> str {
+    let trimmed = title.trim()
+    if trimmed.is_empty() {
+        return "Untitled"
+    }
+    let out = trimmed
+        .replace("/", "-")
+        .replace("\\", "-")
+        .replace(":", "-")
+        .replace("*", "-")
+        .replace("?", "")
+        .replace("\"", "")
+        .replace("<", "")
+        .replace(">", "")
+        .replace("|", "-")
+    let cleaned = out.trim()
+    if cleaned.is_empty() { "Untitled" } else { cleaned }
+}
+
+pub fn extract_title(src: str, file_name: str) -> str {
+    for raw_line in src.lines() {
+        let line = raw_line.trim()
+        if line.starts_with("# ") && line.len() > 2 {
+            let h = line[2..line.len()].trim()
+            if !h.is_empty() {
+                return h
+            }
+        }
+    }
+    strip_md_ext(file_name)
+}
+
+pub fn extract_excerpt(src: str, max_bytes: u64 = 140) -> str {
+    let out = ""
+    let in_code = false
+    for raw_line in src.lines() {
+        let line = raw_line.trim()
+        if line.starts_with("```") {
+            in_code = !in_code
+            continue
+        }
+        if in_code || line.is_empty() || line.starts_with("#") || line.starts_with("---") || line.starts_with("![") {
+            continue
+        }
+        let clean = line
+        if clean.starts_with("> ") && clean.len() > 2 {
+            clean = clean[2..clean.len()].trim()
+        } else if clean.starts_with("- [ ] ") && clean.len() > 6 {
+            clean = clean[6..clean.len()].trim()
+        } else if (clean.starts_with("- [x] ") || clean.starts_with("- [X] ")) && clean.len() > 6 {
+            clean = clean[6..clean.len()].trim()
+        } else if (clean.starts_with("- ") || clean.starts_with("* ")) && clean.len() > 2 {
+            clean = clean[2..clean.len()].trim()
+        }
+        if !clean.is_empty() {
+            if !out.is_empty() {
+                out.push(" ")
+            }
+            out.push(clean)
+            if out.len() >= max_bytes {
+                break
+            }
+        }
+    }
+    if out.len() > max_bytes {
+        let cut = out.floor_char_boundary(max_bytes)
+        let prefix = out[0..cut].clone()
+        prefix.push("...")
+        return prefix
+    }
+    out
+}
+
+pub fn count_words(src: str) -> u64 {
+    let count: u64 = 0
+    let in_word = false
+    for ch in src.chars() {
+        let u: u32 = ch
+        let is_ws = u == 32u32 || u == 9u32 || u == 10u32 || u == 13u32
+        if is_ws {
+            in_word = false
+        } else if !in_word {
+            count = count + 1
+            in_word = true
+        }
+    }
+    count
+}
+
+pub fn extract_wikilinks(src: str) -> Vec<str> {
+    let links: Vec<str> = []
+    let pos: u64 = 0
+    loop {
+        if pos >= src.len() { break }
+        let start = try { src.find_from("[[", pos)? } catch { std.NotFound => break }
+        let inner_start = start + 2
+        let close = try { src.find_from("]]", inner_start)? } catch { std.NotFound => break }
+        let raw = src[inner_start..close].trim()
+        if !raw.is_empty() {
+            let target = try {
+                let pipe = raw.find("|")?
+                raw[0..pipe].trim()
+            } catch {
+                std.NotFound => raw
+            }
+            if !target.is_empty() && !links.contains(target) {
+                links.push(move target)
+            }
+        }
+        pos = close + 2
+    }
+    links
+}
+
+/// Resolve an image path relative to the note first; if moved outside its original depth,
+/// fall back to `<root>/.assets/<basename>` (inspired by quiet-md).
+pub fn resolve_asset_path(note_path: str, root: str, raw_src: str) -> Option<str> needs { std.sys.Fs } {
+    let cleaned = raw_src.trim()
+    if cleaned.is_empty() || cleaned.starts_with("http://") || cleaned.starts_with("https://") {
+        return .None
+    }
+    let note_dir = try { std.path.parent(note_path)? } catch { std.NotFound => root.clone() }
+    let direct = std.path.normalize(std.path.join(note_dir, cleaned))
+    let direct_ok = std.sys.Fs.exists(direct) ?? false
+    if direct_ok {
+        return .Some(direct)
+    }
+    let leaf = base_name(cleaned)
+    let fallback = std.path.normalize(std.path.join(std.path.join(root, ".assets"), leaf))
+    let fb_ok = std.sys.Fs.exists(fallback) ?? false
+    if fb_ok {
+        return .Some(fallback)
+    }
+    .None
+}
+
+priv fn parse_image_line(line: str, note_path: str, root: str) -> Option<MdBlock> needs { std.sys.Fs } {
+    if !line.starts_with("![") { return .None }
+    let mid = try { line.find("](")? } catch { std.NotFound => return .None }
+    if !line.ends_with(")") || mid + 2 >= line.len() - 1 {
+        return .None
+    }
+    let alt = line[2..mid].clone()
+    let raw_src = line[mid + 2..line.len() - 1].trim()
+    let resolved = resolve_asset_path(note_path, root, raw_src)
+    .Some(MdBlock.ImageRef { alt, raw_src, resolved_path: resolved })
+}
+
+pub fn parse_markdown(src: str, note_path: str, root: str) -> Vec<MdBlock> needs { std.sys.Fs } {
+    let blocks: Vec<MdBlock> = []
+    let para = ""
+    let in_code = false
+    let code_lang = ""
+    let code_body = ""
+
+    for raw_line in src.lines() {
+        let trimmed = raw_line.trim()
+        if in_code {
+            if trimmed.starts_with("```") {
+                blocks.push(MdBlock.CodeBlock { lang: code_lang.clone(), code: code_body.clone() })
+                in_code = false
+                code_lang = ""
+                code_body = ""
+            } else {
+                if !code_body.is_empty() {
+                    code_body.push("\n")
+                }
+                code_body.push(raw_line)
+            }
+            continue
+        }
+
+        if trimmed.starts_with("```") {
+            if !para.is_empty() {
+                blocks.push(MdBlock.Paragraph { text: para.clone() })
+                para = ""
+            }
+            in_code = true
+            code_lang = if trimmed.len() > 3 { trimmed[3..trimmed.len()].trim() } else { "" }
+            code_body = ""
+            continue
+        }
+
+        if trimmed.is_empty() {
+            if !para.is_empty() {
+                blocks.push(MdBlock.Paragraph { text: para.clone() })
+                para = ""
+            }
+            continue
+        }
+
+        if trimmed == "---" || trimmed == "***" || trimmed == "___" {
+            if !para.is_empty() {
+                blocks.push(MdBlock.Paragraph { text: para.clone() })
+                para = ""
+            }
+            blocks.push(MdBlock.Rule)
+            continue
+        }
+
+        if trimmed.starts_with("### ") && trimmed.len() > 4 {
+            if !para.is_empty() { blocks.push(MdBlock.Paragraph { text: para.clone() }); para = "" }
+            blocks.push(MdBlock.Heading { level: 3u8, text: trimmed[4..trimmed.len()].trim() })
+            continue
+        }
+        if trimmed.starts_with("## ") && trimmed.len() > 3 {
+            if !para.is_empty() { blocks.push(MdBlock.Paragraph { text: para.clone() }); para = "" }
+            blocks.push(MdBlock.Heading { level: 2u8, text: trimmed[3..trimmed.len()].trim() })
+            continue
+        }
+        if trimmed.starts_with("# ") && trimmed.len() > 2 {
+            if !para.is_empty() { blocks.push(MdBlock.Paragraph { text: para.clone() }); para = "" }
+            blocks.push(MdBlock.Heading { level: 1u8, text: trimmed[2..trimmed.len()].trim() })
+            continue
+        }
+
+        if trimmed.starts_with("> ") && trimmed.len() > 2 {
+            if !para.is_empty() { blocks.push(MdBlock.Paragraph { text: para.clone() }); para = "" }
+            blocks.push(MdBlock.Quote { text: trimmed[2..trimmed.len()].trim() })
+            continue
+        }
+
+        if trimmed.starts_with("- [ ] ") && trimmed.len() > 6 {
+            if !para.is_empty() { blocks.push(MdBlock.Paragraph { text: para.clone() }); para = "" }
+            blocks.push(MdBlock.ListItem { checked: .Some(false), text: trimmed[6..trimmed.len()].trim() })
+            continue
+        }
+        if (trimmed.starts_with("- [x] ") || trimmed.starts_with("- [X] ")) && trimmed.len() > 6 {
+            if !para.is_empty() { blocks.push(MdBlock.Paragraph { text: para.clone() }); para = "" }
+            blocks.push(MdBlock.ListItem { checked: .Some(true), text: trimmed[6..trimmed.len()].trim() })
+            continue
+        }
+        if (trimmed.starts_with("- ") || trimmed.starts_with("* ")) && trimmed.len() > 2 {
+            if !para.is_empty() { blocks.push(MdBlock.Paragraph { text: para.clone() }); para = "" }
+            blocks.push(MdBlock.ListItem { checked: .None, text: trimmed[2..trimmed.len()].trim() })
+            continue
+        }
+
+        if parse_image_line(trimmed, note_path, root) is .Some(img) {
+            if !para.is_empty() { blocks.push(MdBlock.Paragraph { text: para.clone() }); para = "" }
+            blocks.push(move img)
+            continue
+        }
+
+        if !para.is_empty() {
+            para.push(" ")
+        }
+        para.push(trimmed)
+    }
+
+    if in_code {
+        blocks.push(MdBlock.CodeBlock { lang: code_lang, code: code_body })
+    } else if !para.is_empty() {
+        blocks.push(MdBlock.Paragraph { text: para })
+    }
+
+    blocks
+}
+
+pub fn read_note(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_text(path)?
+}
+
+pub fn save_note(path: str, content: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent = try { std.path.parent(path)? } catch { std.NotFound => "" }
+    if !parent.is_empty() && parent != "." {
+        std.sys.Fs.make_dir_all(parent)?
+    }
+    let bytes = std.bytes.of_str(content)
+    std.sys.Fs.write_atomic(path, bytes.view_of())?
+}
+
+pub fn create_note(folder: str, title: str, body: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(folder)?
+    let stem = sanitize_file_stem(title)
+    let candidate = std.path.join(folder, "$stem.md")
+    let final_path = loop (n: u64 = 2, cur: str = candidate) {
+        if !(std.sys.Fs.exists(cur)?) {
+            break cur
+        }
+        continue(n + 1, std.path.join(folder, "$stem-$n.md"))
+    }
+    let initial = if body.is_empty() {
+        let header = if title.trim().is_empty() { "Untitled" } else { title.trim() }
+        "# $header\n\n"
+    } else {
+        body.clone()
+    }
+    save_note(final_path, initial)?
+    final_path
+}
+
+pub fn create_folder(parent: str, name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let clean = sanitize_file_stem(name)
+    let full = std.path.join(parent, clean)
+    std.sys.Fs.make_dir_all(full)?
+    full
+}
+
+pub fn move_note(from: str, to: str) -> FileUndoOp needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent = try { std.path.parent(to)? } catch { std.NotFound => "" }
+    if !parent.is_empty() && parent != "." {
+        std.sys.Fs.make_dir_all(parent)?
+    }
+    std.sys.Fs.rename(from, to)?
+    FileUndoOp.Moved { from: from.clone(), to: to.clone() }
+}
+
+pub fn trash_note(root: str, note_path: str) -> FileUndoOp needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let trash_dir = std.path.join(root, ".trash")
+    std.sys.Fs.make_dir_all(trash_dir)?
+    let ts = std.sys.Clock.wall().ns
+    let leaf = base_name(note_path)
+    let dest = std.path.join(trash_dir, "${ts}_$leaf")
+    std.sys.Fs.rename(note_path, dest)?
+    FileUndoOp.Trashed { original: note_path.clone(), trashed_at: dest }
+}
+
+pub fn undo_file_op(op: FileUndoOp) needs { std.sys.Fs } fails { std.sys.IoError } {
+    match op {
+        FileUndoOp.Moved { from, to } => {
+            let parent = try { std.path.parent(from)? } catch { std.NotFound => "" }
+            if !parent.is_empty() && parent != "." {
+                std.sys.Fs.make_dir_all(parent)?
+            }
+            std.sys.Fs.rename(to, from)?
+        }
+        FileUndoOp.Trashed { original, trashed_at } => {
+            let parent = try { std.path.parent(original)? } catch { std.NotFound => "" }
+            if !parent.is_empty() && parent != "." {
+                std.sys.Fs.make_dir_all(parent)?
+            }
+            std.sys.Fs.rename(trashed_at, original)?
+        }
+    }
+}
+
+priv fn is_pinned(pinned: [str], path: str) -> bool {
+    for p in pinned {
+        if p == path { return true }
+    }
+    false
+}
+
+priv fn sort_notes(mut notes: Vec<NoteEntry>, order: SortOrder) {
+    notes.sort_by { (a: NoteEntry, b: NoteEntry) -> std.Ordering =>
+        if a.pinned != b.pinned {
+            return if a.pinned { std.Ordering.Less } else { std.Ordering.Greater }
+        }
+        match order {
+            SortOrder.NameAsc => std.text.ascii_lower_str(a.title).cmp(std.text.ascii_lower_str(b.title)),
+            SortOrder.ModifiedDesc => {
+                if a.modified_ns != b.modified_ns {
+                    b.modified_ns.cmp(a.modified_ns)
+                } else {
+                    std.text.ascii_lower_str(a.title).cmp(std.text.ascii_lower_str(b.title))
+                }
+            }
+        }
+    }
+}
+
+priv fn scan_dir_inner(root: str, dir: str, pinned: [str], order: SortOrder) -> FolderEntry needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entries = std.sys.Fs.list(dir)?
+    let notes: Vec<NoteEntry> = []
+    let subfolders: Vec<FolderEntry> = []
+    let total: u64 = 0
+
+    for entry in entries {
+        if entry.name.starts_with(".") || entry.hidden {
+            continue
+        }
+        let full = std.path.join(dir, entry.name)
+        match entry.kind {
+            std.sys.FileKind.Dir => {
+                let child = scan_dir_inner(root, full, pinned, order)?
+                total = total + child.note_count
+                subfolders.push(move child)
+            }
+            std.sys.FileKind.File => {
+                if is_markdown_name(entry.name) {
+                    let content = std.sys.Fs.read_text(full) ?? ""
+                    let mtime: i64 = try {
+                        let st = std.sys.Fs.stat(full)?
+                        st.modified.ns
+                    } catch {
+                        std.sys.IoError { .. } => 0
+                    }
+                    let rel = std.path.relative(root, full)
+                    let title = extract_title(content, entry.name)
+                    let excerpt = extract_excerpt(content, 140)
+                    let words = count_words(content)
+                    let pin = is_pinned(pinned, full)
+                    notes.push(NoteEntry {
+                        path: full,
+                        rel_path: rel,
+                        file_name: entry.name.clone(),
+                        title,
+                        excerpt,
+                        modified_ns: mtime,
+                        word_count: words,
+                        pinned: pin,
+                        folder_path: dir.clone(),
+                    })
+                    total = total + 1
+                }
+            }
+            _ => {}
+        }
+    }
+
+    sort_notes(mut notes, order)
+    subfolders.sort_by { (a: FolderEntry, b: FolderEntry) -> std.Ordering =>
+        std.text.ascii_lower_str(a.name).cmp(std.text.ascii_lower_str(b.name))
+    }
+
+    FolderEntry {
+        path: dir.clone(),
+        name: base_name(dir),
+        note_count: total,
+        subfolders,
+        notes,
+    }
+}
+
+pub fn scan_folder(root: str, pinned: [str], order: SortOrder = SortOrder.NameAsc) -> FolderEntry needs { std.sys.Fs } fails { std.sys.IoError } {
+    scan_dir_inner(root, root, pinned, order)?
+}
+
+pub fn flatten_notes(folder: FolderEntry) -> Vec<NoteEntry> {
+    let out: Vec<NoteEntry> = []
+    for n in folder.notes {
+        out.push(n.clone())
+    }
+    for sub in folder.subfolders {
+        let nested = flatten_notes(sub)
+        for n in move nested {
+            out.push(move n)
+        }
+    }
+    out
+}
+
+pub fn find_folder(folder: FolderEntry, target_path: str) -> Option<FolderEntry> {
+    if folder.path == target_path {
+        return .Some(folder.clone())
+    }
+    for sub in folder.subfolders {
+        if find_folder(sub, target_path) is .Some(found) {
+            return .Some(found)
+        }
+    }
+    .None
+}
+
+pub fn search_folders(roots: [str], query: str) -> Vec<SearchHit> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let needle = std.text.ascii_lower_str(query.trim())
+    let hits: Vec<SearchHit> = []
+    if needle.is_empty() {
+        return hits
+    }
+    let empty_pins: Vec<str> = []
+    for root in roots {
+        if !(std.sys.Fs.exists(root) ?? false) {
+            continue
+        }
+        let tree = scan_folder(root, empty_pins.view_of(), SortOrder.NameAsc)?
+        let all_notes = flatten_notes(tree)
+        for note in all_notes {
+            let content = std.sys.Fs.read_text(note.path) ?? ""
+            let matched_line = false
+            let line_no: u64 = 1
+            for raw_line in content.lines() {
+                if std.text.ascii_lower_str(raw_line).contains(needle) {
+                    hits.push(SearchHit {
+                        path: note.path.clone(),
+                        title: note.title.clone(),
+                        line_no,
+                        snippet: raw_line.trim(),
+                    })
+                    matched_line = true
+                    break
+                }
+                line_no = line_no + 1
+            }
+            if !matched_line && std.text.ascii_lower_str(note.title).contains(needle) {
+                hits.push(SearchHit {
+                    path: note.path.clone(),
+                    title: note.title.clone(),
+                    line_no: 1,
+                    snippet: note.excerpt.clone(),
+                })
+            }
+        }
+    }
+    hits
+}
+
+pub fn seed_sample_notes(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(root)?
+    let existing = std.sys.Fs.list(root)?
+    if !existing.is_empty() {
+        return
+    }
+    let welcome = "# Welcome to QuietBlood\n\nA fast, local-first Markdown notebook written in **Blood**.\n\n> Every folder in the sidebar is a real folder on your disk.\n\n- [x] Plain `.md` files you own\n- [x] Atomic writes & safe `.trash` undo\n- [ ] Add your own folders from macOS or Linux\n\nSee [[Roadmap]] and [[Architecture]] for details.\n"
+    save_note(std.path.join(root, "Welcome.md"), welcome)?
+
+    let roadmap = "# Roadmap\n\n## Phase 1 — Core MVP\n\n- Multi-folder sidebar without borders\n- Folder Page with List and Card views\n- Edit & Live Preview split mode\n\n## Phase 2 — Speed & AI CLI\n\n```sh\nbnote search \"atomic\"\nbnote new Ideas \"Quick capture\"\n```\n"
+    save_note(std.path.join(root, "Ideas/Roadmap.md"), roadmap)?
+
+    let arch = "# Architecture\n\nQuietBlood splits pure folder/markdown logic (`qb_core`) from the GPU UI (`qb_app`) and companion CLI (`qb_cli`).\n\n![Workspace diagram](./.assets/diagram.png)\n\n- Tests swap `std.sys.Fs` with `std.sys.MemFs` at compile time.\n- Moving a note keeps `.assets/` images resolvable.\n"
+    save_note(std.path.join(root, "Projects/Architecture.md"), arch)?
+}
