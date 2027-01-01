@@ -217,4 +217,19 @@ test "frontmatter, stickers, #tags, ThreadGroup index, and related notes work cl
     }
 }
 
+test "roots fingerprint handles real OS nanosecond timestamps without overflow" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("qb_fp_")?
+        defer { let _ = try { tmp.close()? } catch { std.sys.IoError { .. } => {} } }
+        let root = tmp.path()
+        seed_sample_notes(root)?
+        let roots: Vec<str> = [root.clone()]
+        let fp1 = compute_roots_fingerprint(roots.view_of())
+        save_note(std.path.join(root, "Extra.md"), "# Extra\nReal disk test.")?
+        let fp2 = compute_roots_fingerprint(roots.view_of())
+        assert fp1 != fp2
+    }
+}
+
+
 

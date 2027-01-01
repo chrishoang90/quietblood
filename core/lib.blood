@@ -1222,6 +1222,12 @@ pub fn parse_inline_spans(line: str) -> Vec<InlineSpan> {
     spans
 }
 
+@overflow(wrap)
+priv fn mix_u64(a: u64, b: u64) -> u64 {
+    let x = a ^ (b + 0x9E3779B97F4A7C15u64)
+    (x ^ (x >> 30u64)) * 0xBF58476D1CE4E5B9u64
+}
+
 priv fn fingerprint_dir_inner(dir: str, mut acc: u64) needs { std.sys.Fs } {
     let entries = std.sys.Fs.list(dir) ?? []
     for entry in entries {
@@ -1231,14 +1237,16 @@ priv fn fingerprint_dir_inner(dir: str, mut acc: u64) needs { std.sys.Fs } {
         let full = std.path.join(dir, entry.name)
         match entry.kind {
             std.sys.FileKind.Dir => {
-                acc = acc ^ (full.len() * 131u64 + 7u64)
+                acc = mix_u64(acc, full.len())
                 fingerprint_dir_inner(full, mut acc)
             }
             std.sys.FileKind.File => {
                 if is_markdown_name(entry.name) {
                     let st_opt: Option<std.sys.Stat> = try { Option.Some(std.sys.Fs.stat(full)?) } catch { std.sys.IoError { .. } => Option.None }
                     if st_opt is .Some(st) {
-                        acc = acc ^ (st.len * 31u64) ^ (st.modified.ns.to_u64() * 17u64) ^ (full.len() * 7u64)
+                        acc = mix_u64(acc, st.len)
+                        acc = mix_u64(acc, st.modified.ns.to_u64())
+                        acc = mix_u64(acc, full.len())
                     }
                 }
             }
