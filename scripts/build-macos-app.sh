@@ -142,12 +142,22 @@ PY
   rm -rf "$ICON_TMP"
 fi
 
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  echo "==> Signing QuietBlood.app (ad-hoc for Apple Silicon)..."
+  xattr -cr "$APP_BUNDLE" 2>/dev/null || true
+  codesign --force --deep --sign - "$APP_BUNDLE"
+fi
+
 echo "==> Built: $APP_BUNDLE"
 
 if [[ "${1:-}" == "--install" ]]; then
   echo "==> Installing to /Applications/QuietBlood.app..."
   rm -rf /Applications/QuietBlood.app
   cp -R "$APP_BUNDLE" /Applications/QuietBlood.app
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    xattr -cr /Applications/QuietBlood.app 2>/dev/null || true
+    codesign --force --deep --sign - /Applications/QuietBlood.app
+  fi
   echo "Done! Launch QuietBlood from Spotlight or /Applications/QuietBlood.app."
   echo "Optional CLI symlink: ln -sf /Applications/QuietBlood.app/Contents/MacOS/bnote /usr/local/bin/bnote"
 else

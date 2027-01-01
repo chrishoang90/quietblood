@@ -2681,10 +2681,13 @@ pub fn main() -> u8 {
         let args = std.os.args()
         let home = std.sys.Env.var("HOME") ?? "."
         let config_path = std.path.join(home, ".config/quietblood/config.json")
-        let root = if args.len() > 0 {
-            args[0].clone()
-        } else {
-            std.path.join(home, "QuietBloodNotes")
+        let root = std.path.join(home, "QuietBloodNotes")
+        for a in args {
+            let trimmed = a.trim()
+            if !trimmed.is_empty() && !trimmed.starts_with("-") {
+                root = trimmed
+                break
+            }
         }
         run_desktop(root, config_path)
     }
