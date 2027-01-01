@@ -1,5 +1,42 @@
 namespace qb_app
 
+test "real Scene typing works in md_editor (ASCII + Vietnamese IME commit) and Command Palette field" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, ui.desktop.Host.Memory } {
+        let s = AppState.init("/notes", "/cfg/typing.json", 1u64)
+        assert s.surface is .NoteView
+        let w = ui.Scene.open_in<Msg>(1u64, 1024u64, 1260.0, 820.0)
+        let sh = ui.FakeShell {}
+        let text = ui.OutlineText {}
+
+        // First frame mounts md_editor on window 1u64
+        let _ = w.step_outline_with(s, mut sh, text, draw)
+
+        // Focus md_editor and type ASCII + Vietnamese UTF-8 commit
+        let editor_id = ui.key("root").child("workspace").child("main_surface").child("note_wrap").child("note_body").child("edit_pane").child("md_editor")
+        w.input_with(mut s, ui.Input.Focus { id: editor_id }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
+        let _ = w.step_outline_with(s, mut sh, text, draw)
+
+        w.input_with(mut s, ui.Input.Key { key: .Char { ch: 72u32 } }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
+        w.input_with(mut s, ui.Input.Key { key: .Char { ch: 105u32 } }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
+        w.input_with(mut s, ui.Input.Commit { text: " Xin chào!" }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
+
+        assert s.active_note_text.contains("Hi Xin chào!")
+        let on_disk = qb_core.read_note(s.active_note)?
+        assert on_disk.contains("Hi Xin chào!")
+
+        // Open Command Palette via Cmd+K, focus palette_input, and type query
+        w.input_with(mut s, ui.Input.Key { key: .Char { ch: 107u32 }, mods: ui.Mods { cmd: true } }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
+        assert s.show_palette
+        let _ = w.step_outline_with(s, mut sh, text, draw)
+
+        let pal_input_id = ui.key("root").child("palette_overlay").child("pal_center").child("palette_card").child("pal_hdr").child("palette_input")
+        w.input_with(mut s, ui.Input.Focus { id: pal_input_id }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
+        w.input_with(mut s, ui.Input.Commit { text: "Roadmap" }, draw, |mut st, move msg, move cmds| { update(mut st, move msg, mut cmds); cmds })
+        assert s.palette_query == "Roadmap"
+        assert !s.search_hits.is_empty()
+    }
+}
+
 test "quietblood full ux: native folder picker, tabs, rename, checkboxes, wikilinks, png paste, palette, outline" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, ui.desktop.Host.Memory } {
         let cfg = "/cfg/config.json"

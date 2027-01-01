@@ -136,6 +136,7 @@ pub struct AppState {
     pub active_wikilinks: Vec<str>
     pub doc: Option<ui.SharedDocument> = .None
     pub editor_owner: Option<ui.authority.Owner> = .None
+    pub pending_delta: Option<ui.doc.EditDelta> = .None
     pub doc_seq: u64 = 1
     pub window_handle: u64 = 1
     pub dirty: bool = false
@@ -464,7 +465,7 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
             if s.show_palette {
                 s.palette_query = ""
                 s.search_hits = []
-                cmds.focus(ui.key("root").child("palette_overlay").child("palette_card").child("palette_input"))
+                cmds.focus(ui.key("root").child("palette_overlay").child("pal_center").child("palette_card").child("pal_hdr").child("palette_input"))
             }
         }
         Msg.CloseOverlays => {
@@ -697,7 +698,8 @@ pub fn update(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { st
             let mut_doc = std.mem.take(mut s.doc)
             if move mut_doc is .Some(d) {
                 let delta = d.apply_change(change)
-                if delta.is_some() {
+                if move delta is .Some(ed) {
+                    s.pending_delta = .Some(move ed)
                     let latest = d.text().to_owned()
                     refresh_parsed_state(mut s, latest.clone())
                     s.dirty = true
@@ -1559,9 +1561,12 @@ fn draw_command_palette(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
         font: ui.Font.sized(11.5, ui.FACE_REGULAR),
     })
 
-    v.col("palette_overlay", ui.Box { w: .Fill, h: .Fill, align: .Center, style: scrim_st }) { mut v =>
-        v.on_click(Msg.CloseOverlays)
-        v.col("palette_card", ui.Box { w: .Fixed(560.0), max_h: 460.0, gap: 10.0, style: card_st }) { mut v =>
+    v.stack("palette_overlay", ui.Box { w: .Fill, h: .Fill, style: scrim_st }) { mut v =>
+        v.col("pal_backdrop", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.on_click(Msg.CloseOverlays)
+        }
+        v.col("pal_center", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 24.0, top: 76.0, right: 24.0, bottom: 24.0, specified: true } }) { mut v =>
+            v.col("palette_card", ui.Box { w: .Fixed(560.0), max_h: 460.0, gap: 10.0, style: card_st }) { mut v =>
             v.row("pal_hdr", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 v.system_symbol("pm", "magnifyingglass", 16.0, 14.0, 0u8, ui.IconTint.Color { color: pal.muted })
                 v.field(
@@ -1615,6 +1620,7 @@ fn draw_command_palette(s: AppState, pal: Palette, mut v: ui.View<Msg>) {
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1684,14 +1690,13 @@ pub fn run_desktop(initial_root: str, config_path: str) -> u8 needs { std.sys.Fs
                 toolbar: ui.app.Toolbar.Unified { sidebar_w: if s.sidebar_open { 248.0 } else { 0.0 } },
             },
             theme: if s.dark { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
+            capacity: 1024u64,
         }
         r.sh.window_with(ui.app.MAIN, "QuietBlood", spec)
         r.reconcile_windows()
         if !opened {
             if !r.is_open(ui.app.MAIN) { clean = true; return 2u8 }
             opened = true
-            let handle = r.window_handle(ui.app.MAIN)
-            remount_editor_for_window(mut s, handle)
         }
         let pump = r.begin_pre_shell()
         loop {
@@ -1712,6 +1717,13 @@ pub fn run_desktop(initial_root: str, config_path: str) -> u8 needs { std.sys.Fs
                     let leased = r.take_slot(slot)
                     if move leased is .Some(lw) {
                         defer r.restore_slot(slot, move lw)
+                        remount_editor_for_window(mut s, lw.session.scene.routing.window)
+                        let pending = std.mem.take(mut s.pending_delta)
+                        if move pending is .Some(delta) {
+                            if s.doc is .Some(doc) {
+                                lw.session.scene.reconcile_document(doc, delta)
+                            }
+                        }
                         draw(s, mut lw.session.scene.draft)
                     }
                     pump = r.after_draw()
